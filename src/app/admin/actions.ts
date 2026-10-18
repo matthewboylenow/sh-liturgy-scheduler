@@ -143,7 +143,7 @@ export async function updatePerson(formData: FormData) {
       if (target.id === actor.id && role !== "admin") fail(path, "You cannot remove your own admin role.");
       if ((role === "admin" || target.role === "admin") && role !== target.role && !actor.isSuperAdmin) fail(path, "Only a super admin can grant or remove the admin role.");
       updates.role = role;
-      updates.mfaRequired = role !== "volunteer" ? true : formData.get("mfaRequired") === "on";
+      updates.mfaRequired = formData.get("mfaRequired") === "on";
     }
     if (["invited", "active", "inactive"].includes(status)) {
       if (target.isSuperAdmin && status !== "active" && !actor.isSuperAdmin) fail(path, "Only a super admin can change that account.");

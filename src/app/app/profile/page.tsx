@@ -154,10 +154,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           <form action={setMfa} className="card space-y-3 p-5">
             <h2 className="text-xl font-bold text-navy">Two-step sign-in</h2>
             <label className="flex min-h-11 items-center gap-3 text-base">
-              <input type="checkbox" name="mfa" className="h-5 w-5 accent-navy" defaultChecked={user.mfaRequired || user.role !== "volunteer"} disabled={user.role !== "volunteer"} />
+              <input type="checkbox" name="mfa" className="h-5 w-5 accent-navy" defaultChecked={user.mfaRequired} disabled={user.role !== "volunteer"} />
               Ask for a code after my password
             </label>
-            {user.role !== "volunteer" && <p className="text-sm text-muted">Always on for staff.</p>}
+            {user.role !== "volunteer" && <p className="text-sm text-muted">Set by the parish office for staff accounts.</p>}
             {user.role === "volunteer" && <SubmitButton className="btn-ghost">Save</SubmitButton>}
           </form>
         </div>

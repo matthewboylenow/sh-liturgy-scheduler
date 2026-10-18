@@ -94,7 +94,8 @@ export async function passwordLogin(formData: FormData) {
   await clearFailedLogins(identifier);
   if (area === "admin" && user.role === "volunteer") redirect(`${loginPath}?error=not_staff&tab=password`);
 
-  const needsMfa = (user.mfaRequired || user.role === "admin" || user.role === "coordinator") && !(await deviceTrusted(user.id));
+  // "Code after password" is per person. New staff get it on by default; an admin can turn it off on the person page.
+  const needsMfa = user.mfaRequired && !(await deviceTrusted(user.id));
   if (needsMfa) {
     const dest = user.phone ?? user.email;
     if (!dest) redirect(`${loginPath}?error=mfa_no_destination&tab=password`);
