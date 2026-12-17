@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { assignments, auditLog, liturgies, ministries, positions, users, waitlist } from "@/db/schema";
+import { assignments, auditLog, liturgies, ministries, ministryMembers, positions, users, waitlist } from "@/db/schema";
 import type { SessionUser } from "./auth";
 import { notifyMinistryOpenSlot } from "./alerts";
 import { awayOn, onBlackout } from "./blackouts";
@@ -99,6 +99,8 @@ export async function fillFromWaitlist(positionId: string) {
     .select({ w: waitlist, u: users })
     .from(waitlist)
     .innerJoin(users, eq(users.id, waitlist.userId))
+    // Still a member: someone taken out of the ministry after joining the waitlist is passed over.
+    .innerJoin(ministryMembers, and(eq(ministryMembers.userId, waitlist.userId), eq(ministryMembers.ministryId, waitlist.ministryId)))
     .where(and(eq(waitlist.liturgyId, pos.liturgyId), eq(waitlist.ministryId, pos.ministryId), eq(waitlist.role, seatRole(pos.label))))
     .orderBy(asc(waitlist.createdAt));
   if (!queue.length) return null;
@@ -117,13 +119,21 @@ export async function fillFromWaitlist(positionId: string) {
       continue;
     }
 
+    // Reserve this person by taking their rows for this Mass off the waitlist in one statement. Two seats
+    // freed at the same moment both read the same queue; only one of them gets rows back here.
+    const reserved = await db.delete(waitlist).where(and(eq(waitlist.liturgyId, pos.liturgyId), eq(waitlist.userId, u.id))).returning();
+    if (!reserved.some((r) => r.id === w.id)) {
+      if (reserved.length) await db.insert(waitlist).values(reserved).onConflictDoNothing();
+      continue;
+    }
+
     if (live) await db.update(assignments).set({ status: "declined", updatedAt: new Date() }).where(eq(assignments.id, live.id));
     try {
       await db.insert(assignments).values({ positionId, userId: u.id, status: "signed_up" });
     } catch {
-      return null; // someone took the seat in the same moment
+      await db.insert(waitlist).values(reserved).onConflictDoNothing(); // someone took the seat in the same moment; keep their place
+      return null;
     }
-    await db.delete(waitlist).where(and(eq(waitlist.liturgyId, pos.liturgyId), eq(waitlist.userId, u.id)));
     await db.insert(auditLog).values({ actorId: u.id, action: "waitlist.promote", subjectType: "position", subjectId: positionId, detail: `${u.firstName} ${u.lastName}` });
 
     const when = `${fmtDateLong(pos.liturgy.date)} at ${fmtTime(pos.liturgy.time)}`;

@@ -29,6 +29,8 @@ function fmtTime(t: string) {
 }
 const clockTime = (d: Date | string) => new Date(d).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const ms = (iso: string) => new Date(iso).getTime();
+/** "Guitar 2" -> "Guitar"; "#3" or no label -> "". */
+const roleOf = (label: string | null) => (label && !/^#\d+$/.test(label) ? label.replace(/\s\d+$/, "") : "");
 
 export function KioskBoard({ parish }: { parish: string }) {
   const [data, setData] = useState<Today | null>(null);
@@ -273,18 +275,24 @@ export function KioskBoard({ parish }: { parish: string }) {
                         </button>
                       );
                     })}
-                    {open.length > 0 && (
-                      <button
-                        disabled={!data?.fillIn}
-                        onClick={() => openFill(open[0], g.id, g.shortName)}
-                        className="flex min-h-14 items-center justify-between gap-3 rounded-lg border-2 border-dashed border-gold/50 px-4 py-2 text-left text-lg text-gold enabled:hover:bg-gold/10"
-                      >
-                        <span>
-                          {open.length} open {open.length === 1 ? "seat" : "seats"}
-                        </span>
-                        {data?.fillIn && <span className="text-base font-semibold">Fill in</span>}
-                      </button>
-                    )}
+                    {/* One row per kind of open seat, so a guitarist fills the guitar seat and not a vocal one. */}
+                    {[...new Set(open.map((s) => roleOf(s.label)))].map((role) => {
+                      const seats = open.filter((s) => roleOf(s.label) === role);
+                      return (
+                        <button
+                          key={role}
+                          disabled={!data?.fillIn}
+                          onClick={() => openFill(seats[0], g.id, role ? `${g.shortName} · ${role}` : g.shortName)}
+                          className="flex min-h-14 items-center justify-between gap-3 rounded-lg border-2 border-dashed border-gold/50 px-4 py-2 text-left text-lg text-gold enabled:hover:bg-gold/10"
+                        >
+                          <span>
+                            {seats.length} open {role ? `${role} ` : ""}
+                            {seats.length === 1 ? "seat" : "seats"}
+                          </span>
+                          {data?.fillIn && <span className="text-base font-semibold">Fill in</span>}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );
