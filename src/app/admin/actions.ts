@@ -16,14 +16,17 @@ import {
   assignments,
   kiosks,
   auditLog,
+  waitlist,
 } from "@/db/schema";
 import { requireAdmin, requireStaff, createInvite, sendInvite, sha256, canManageMinistry, canManageUser, hashPassword, impersonate, stopImpersonating, getCurrentUser } from "@/lib/auth";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
-import { datesForWeekday, localToUtc, DAY_NAMES, fmtTime } from "@/lib/time";
+import { datesForWeekday, localToUtc, DAY_NAMES, fmtTime, fmtDateLong } from "@/lib/time";
 import { claimPosition, changeAssignment, createLiturgyFromMassTime, syncUpcomingToPattern, ScheduleError } from "@/lib/schedule";
 import { parsePresiderPdf, applyPresiderImport } from "@/lib/presiders";
 import { presiderImports, blackouts } from "@/db/schema";
 import { saveSettings } from "@/lib/settings";
+import { fillFromWaitlist, leaveWaitlist, seatOpened } from "@/lib/waitlist";
+import { announceSignupOpen } from "@/lib/alerts";
 
 function slugify(s: string) {
   return s
@@ -490,11 +493,15 @@ export async function addPosition(formData: FormData) {
   if (!canManageMinistry(actor, ministryId)) fail(path, "You can't add positions for that ministry.");
   const existing = await db.select({ id: positions.id }).from(positions).where(and(eq(positions.liturgyId, liturgyId), eq(positions.ministryId, ministryId)));
   const base = existing.length;
-  await db.insert(positions).values(
-    Array.from({ length: count }, (_, i) => ({ liturgyId, ministryId, sortOrder: base + i, label: base + count > 1 ? `#${base + i + 1}` : null })),
-  );
+  const added = await db
+    .insert(positions)
+    .values(Array.from({ length: count }, (_, i) => ({ liturgyId, ministryId, sortOrder: base + i, label: base + count > 1 ? `#${base + i + 1}` : null })))
+    .returning({ id: positions.id });
+  // New seats go to anyone already waiting.
+  let moved = 0;
+  for (const p of added) if (await fillFromWaitlist(p.id)) moved++;
   revalidatePath(path);
-  ok(path);
+  ok(path, moved ? `Saved. ${moved} from the waitlist moved up.` : "Saved.");
 }
 
 export async function removePosition(formData: FormData) {
@@ -549,15 +556,34 @@ export async function staffAssignmentAction(formData: FormData) {
       .set(action === "checkin" ? { checkedInAt: new Date(), checkedInVia: `admin:${actor.id}` } : { checkedInAt: null, checkedInVia: null })
       .where(eq(assignments.id, assignmentId));
   } else {
+    let changed;
     try {
-      await changeAssignment(actor, assignmentId, action);
+      changed = await changeAssignment(actor, assignmentId, action);
     } catch (e) {
       if (e instanceof ScheduleError) fail(ret, e.message);
       throw e;
     }
+    // A seat staff free up goes to the waitlist, but does not text the whole ministry.
+    if (action === "drop" || action === "request_sub") {
+      const moved = await seatOpened(changed.positionId, { quiet: true });
+      if (moved) {
+        revalidatePath(ret);
+        ok(ret, `Saved. ${moved.user.firstName} ${moved.user.lastName} moved up from the waitlist.`);
+      }
+    }
   }
   revalidatePath(ret);
   ok(ret);
+}
+
+export async function removeFromWaitlist(formData: FormData) {
+  const actor = await requireStaff();
+  const ret = str(formData, "return") || "/admin/schedule";
+  const row = await db.query.waitlist.findFirst({ where: eq(waitlist.id, str(formData, "id")) });
+  if (row && !canManageMinistry(actor, row.ministryId)) fail(ret, "Not your ministry.");
+  if (row) await leaveWaitlist(row.id, actor.id);
+  revalidatePath(ret);
+  ok(ret, "Removed.");
 }
 
 // ---------------- Kiosks ----------------
@@ -703,5 +729,33 @@ export async function saveNoShowSettings(formData: FormData) {
   };
   await saveSettings({ noShow });
   await db.insert(auditLog).values({ actorId: actor.id, action: "settings.no_show", detail: JSON.stringify(noShow) });
+  ok("/admin/settings");
+}
+
+/** How far ahead volunteers can sign up. Optionally texts and emails everyone that more Masses are open. */
+export async function saveSignupWindow(formData: FormData) {
+  const actor = await requireAdmin();
+  const limited = str(formData, "mode") === "date";
+  const through = limited ? str(formData, "through") : "";
+  if (limited && !/^\d{4}-\d{2}-\d{2}$/.test(through)) fail("/admin/settings", "Pick the last date volunteers can sign up for.");
+  await saveSettings({ signup: { through: limited ? through : null } });
+  await db.insert(auditLog).values({ actorId: actor.id, action: "settings.signup", detail: limited ? `through ${through}` : "all published" });
+  if (formData.get("announce") === "on") {
+    const { people } = await announceSignupOpen(limited ? through : null);
+    await db.insert(auditLog).values({ actorId: actor.id, action: "signup.announce", detail: `${people} people` });
+    ok("/admin/settings", `Saved. ${people} ${people === 1 ? "person" : "people"} told.`);
+  }
+  ok("/admin/settings", limited ? `Saved. Sign-up is open through ${fmtDateLong(through)}.` : "Saved. Every published Mass is open.");
+}
+
+export async function saveKioskSettings(formData: FormData) {
+  const actor = await requireAdmin();
+  const num = (k: string, max: number, fallback: number) => {
+    const n = Number(str(formData, k));
+    return Number.isFinite(n) && str(formData, k) !== "" ? Math.max(0, Math.min(max, Math.round(n))) : fallback;
+  };
+  const kiosk = { opensBefore: Math.max(1, num("opensBefore", 240, 30)), closesAfter: num("closesAfter", 120, 3), fillIn: formData.get("fillIn") === "on" };
+  await saveSettings({ kiosk });
+  await db.insert(auditLog).values({ actorId: actor.id, action: "settings.kiosk", detail: JSON.stringify(kiosk) });
   ok("/admin/settings");
 }

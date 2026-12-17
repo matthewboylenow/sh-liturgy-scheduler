@@ -122,6 +122,18 @@ Announce it: one bulletin blurb, one email blast item, a text via Text In Church
 
 ---
 
+## Beta additions, Dec 17
+
+Built and tested locally (`node scripts/smoke.mjs` covers all three). **Production needs `drizzle/0006_waitlist.sql` applied with `npm run db:migrate` before this code is deployed**; it only adds one table.
+
+- **Waitlist.** A full Mass shows "full · waitlist" on the sign-up grid; the Mass page has Join waitlist per ministry (per role for Music). When a seat is dropped or flagged as needing a sub more than 24 hours before Mass, the first person waiting is assigned and gets a text and an email; the person who asked for a sub is told it is covered. Inside 24 hours nobody is auto-assigned and the ministry gets the usual open-slot text. Staff see and can trim the waitlist on the admin Mass page. `AUTO_FILL_HOURS` in `src/lib/waitlist.ts`.
+- **Sign-up window.** Admin → Settings → Volunteer sign-up: "Every published Mass" or "Published Masses through <date>", with a "Tell volunteers" box that sends one text (or email) to every active volunteer. Later Masses stay off the sign-up grid. Staff can assign anyone at any time. It is manual on purpose: opening a season is an announcement, and the announcement and the unlock are one button.
+- **Check-in screen window.** Admin → Settings → Check-in screen: opens 30 minutes before Mass, closes 3 minutes after, both editable. Outside the window the screen shows a clock and when check-in opens, with no names, and the server refuses check-ins. A tap queued while offline counts by the time it was tapped. "Fill-ins at the screen" can be switched off. Late arrivals are checked in by staff from the admin Mass page.
+
+Not built, worth deciding after the beta: a rolling window ("always keep 8 weeks open") with a weekly announcement, and a staff PIN on the kiosk for Undo and fill-ins.
+
+---
+
 ## Phase 6: backlog for Claude Code
 
 Each item is a self-contained task. Start a Claude Code session in the repo and paste one in. It will read `CLAUDE.md`, `DESIGN.md`, and `PRODUCT.md` on its own. Ordered by value.

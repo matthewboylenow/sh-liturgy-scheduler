@@ -248,6 +248,30 @@ export const assignments = pgTable(
   ],
 );
 
+// People waiting for a seat at a full Mass, per ministry (and per role where the ministry has roles).
+// When a seat opens at least a day before Mass, the earliest row gets it. See src/lib/waitlist.ts.
+export const waitlist = pgTable(
+  "waitlist",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    liturgyId: uuid("liturgy_id")
+      .notNull()
+      .references(() => liturgies.id, { onDelete: "cascade" }),
+    ministryId: uuid("ministry_id")
+      .notNull()
+      .references(() => ministries.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default(""), // "Guitar", or "" for a ministry without roles
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("waitlist_unique").on(t.liturgyId, t.ministryId, t.role, t.userId),
+    index("waitlist_user_idx").on(t.userId),
+  ],
+);
+
 // ---------- Kiosks ----------
 
 export const kiosks = pgTable("kiosks", {
@@ -268,13 +292,21 @@ export type NoShowSettings = {
   when: "before" | "after"; // relative to the Mass start
   offsetMinutes: number; // how far before or after
 };
-export type AppSettings = { noShow: NoShowSettings };
-export const DEFAULT_SETTINGS: AppSettings = { noShow: { enabled: false, sms: true, email: false, when: "before", offsetMinutes: 10 } };
+// Volunteers can sign up for published Masses dated on or before `through`. null = every published Mass.
+export type SignupSettings = { through: string | null };
+// The check-in screen shows a Mass only from `opensBefore` minutes before it starts until `closesAfter` minutes after.
+export type KioskSettings = { opensBefore: number; closesAfter: number; fillIn: boolean };
+export type AppSettings = { noShow: NoShowSettings; signup: SignupSettings; kiosk: KioskSettings };
+export const DEFAULT_SETTINGS: AppSettings = {
+  noShow: { enabled: false, sms: true, email: false, when: "before", offsetMinutes: 10 },
+  signup: { through: null },
+  kiosk: { opensBefore: 30, closesAfter: 3, fillIn: true },
+};
 
 // One row. Edited on Admin -> Settings.
 export const appSettings = pgTable("app_settings", {
   id: integer("id").primaryKey().default(1),
-  data: jsonb("data").$type<AppSettings>().notNull(),
+  data: jsonb("data").$type<Partial<AppSettings>>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -396,6 +428,12 @@ export const positionsRelations = relations(positions, ({ one, many }) => ({
   liturgy: one(liturgies, { fields: [positions.liturgyId], references: [liturgies.id] }),
   ministry: one(ministries, { fields: [positions.ministryId], references: [ministries.id] }),
   assignments: many(assignments),
+}));
+
+export const waitlistRelations = relations(waitlist, ({ one }) => ({
+  liturgy: one(liturgies, { fields: [waitlist.liturgyId], references: [liturgies.id] }),
+  ministry: one(ministries, { fields: [waitlist.ministryId], references: [ministries.id] }),
+  user: one(users, { fields: [waitlist.userId], references: [users.id] }),
 }));
 
 export const assignmentsRelations = relations(assignments, ({ one }) => ({

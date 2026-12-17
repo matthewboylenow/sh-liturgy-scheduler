@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { assignments, auditLog } from "@/db/schema";
-import { getKiosk, liturgyIsToday } from "@/lib/kiosk";
+import { getKiosk, checkInOpen } from "@/lib/kiosk";
 
 /** Body: { assignmentId, undo?: boolean, at?: ISO string }. `at` is the tap time when the kiosk queued the check-in offline. */
 export async function POST(req: NextRequest) {
@@ -16,7 +16,9 @@ export async function POST(req: NextRequest) {
 
   const a = await db.query.assignments.findFirst({ where: eq(assignments.id, assignmentId), with: { position: true } });
   if (!a || a.status === "declined") return NextResponse.json({ error: "not found" }, { status: 404 });
-  if (!(await liturgyIsToday(a.position.liturgyId))) return NextResponse.json({ error: "That Mass is not today." }, { status: 400 });
+  // A check-in queued offline counts by when it was tapped, so a slow connection does not lock anyone out.
+  const open = await checkInOpen(a.position.liturgyId, undo ? new Date() : when);
+  if (!open.ok) return NextResponse.json({ error: open.error }, { status: 400 });
 
   if (undo) {
     // Only allow undo within 5 minutes, from the kiosk

@@ -20,5 +20,5 @@ export default async function KioskPage({ searchParams }: { searchParams: Promis
       </main>
     );
   }
-  return <KioskBoard kioskName={kiosk.name} parish={env.parishName()} />;
+  return <KioskBoard parish={env.parishName()} />;
 }

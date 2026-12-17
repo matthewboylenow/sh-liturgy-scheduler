@@ -8,7 +8,9 @@ import { PageTitle } from "@/components/shell";
 import { Alert } from "@/components/ui";
 import { SignupGrid, type GridColumn, type GridMass, type GridRow, type SeatOption } from "@/components/signup-grid";
 import { blackoutsFor, isAway } from "@/lib/blackouts";
-import { DAY_NAMES, fmtTime, weekendOf } from "@/lib/time";
+import { DAY_NAMES, fmtDateLong, fmtTime, weekendOf } from "@/lib/time";
+import { getSettings, signupOpen } from "@/lib/settings";
+import { myWaitlist } from "@/lib/waitlist";
 import { parseISO, format } from "date-fns";
 
 export const metadata = { title: "Sign up" };
@@ -22,6 +24,10 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const all = await getUpcomingPublished(weeks);
   const myBlackouts = await blackoutsFor(user.id);
   const times = await db.select().from(massTimes).orderBy(asc(massTimes.sortOrder));
+  const settings = await getSettings();
+  const waiting = new Set((await myWaitlist(user.id)).map((w) => w.liturgy.id));
+  const through = settings.signup.through;
+  const later = all.some((l) => !signupOpen(settings, l.date));
 
   // Columns: the weekly pattern, Saturday first. Only Mass times that actually occur in the range.
   const usedTimeIds = new Set(all.map((l) => l.massTimeId));
@@ -35,6 +41,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     const relevant = l.positions.filter((p) => user.ministryIds.includes(p.ministryId));
     const myLive = l.positions.map((p) => ({ p, a: liveAssignment(p) })).find((x) => x.a?.userId === user.id);
     if (relevant.length === 0 && !myLive) continue;
+    // Masses past the sign-up window stay off the grid unless staff already put me on one.
+    if (!signupOpen(settings, l.date) && !myLive) continue;
 
     // Open seats for me, grouped by ministry + role
     const byKey = new Map<string, SeatOption>();
@@ -64,6 +72,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       title: l.title,
       mine: myLive ? `${myLive.p.ministry.shortName}${myLive.p.label ? ` ${myLive.p.label}` : ""}` : null,
       away: isAway(myBlackouts, l.date),
+      waiting: waiting.has(l.id),
       options,
       filledOpen: { open: options.reduce((n, o) => n + o.positionIds.length, 0), total: relevant.length },
     };
@@ -79,7 +88,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       <PageTitle
         title="Sign up to serve"
         eyebrow="Open seats"
-        subtitle="Tap each Mass you can serve, then press Sign up once. Green means you are already serving."
+        subtitle="Tap each Mass you can serve, then press Sign up at the bottom."
         actions={
           <div className="flex rounded-lg bg-sand p-1" role="group" aria-label="How far ahead">
             {[8, 16, 26].map((w) => (
@@ -108,6 +117,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       {user.ministryIds.length === 0 && <Alert kind="warn">You are not in a ministry yet. Ask the parish office to add you.</Alert>}
       {rows.length === 0 && user.ministryIds.length > 0 && <p className="text-base text-muted">No Masses in this range.</p>}
       {rows.length > 0 && <SignupGrid columns={columns} rows={rows} returnTo={self} />}
+      {through && later && <p className="mt-4 text-base text-muted">Sign-up is open through {fmtDateLong(through)}. You get a text or email when later Masses open.</p>}
     </>
   );
 }

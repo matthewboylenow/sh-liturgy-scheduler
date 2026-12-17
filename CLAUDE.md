@@ -36,7 +36,9 @@ src/lib/microsoft.ts    Entra ID authorization-code + PKCE; matches existing sta
 src/lib/schedule.ts     getLiturgies (relational query), claimPosition, changeAssignment, coverage, ScheduleError
 src/lib/alerts.ts       notifyMinistryOpenSlot, sendReminders, sendOpenSlotDigests
 src/lib/notify.ts       sendSms / sendEmail with notification_log rows; DEV_OTP_ECHO prints instead of sending
-src/lib/kiosk.ts        kiosk cookie sh_kiosk, kioskToday() shape
+src/lib/waitlist.ts     joinWaitlist, fillFromWaitlist, seatOpened (call it whenever a seat is dropped or needs a sub)
+src/lib/settings.ts     app_settings JSON: no-show alert, sign-up window (signupOpen), check-in screen window
+src/lib/kiosk.ts        kiosk cookie sh_kiosk, kioskToday() shape, checkInWindow / checkInOpen
 src/lib/presiders.ts    presider schedule PDF -> Claude (structured output) -> review -> assignments. KNOWN_PRESIDERS hardcodes TPN.
 src/lib/time.ts         everything timezone. Dates are YYYY-MM-DD local strings, times "HH:mm", startsAt is UTC computed with America/New_York.
 src/app/(auth)/         login, verify, invite pages + actions.ts
@@ -61,7 +63,8 @@ vercel.json             two crons
 - Staff (admin, coordinator) get an OTP after password unless the device carries a valid `sh_trust` cookie ("Remember this device", 30 days, signed JWT). No other bypass.
 - `users.isSuperAdmin` is the only way to grant or remove the admin role or edit another admin; it is set by hand in the database, never from the UI. Admins can sign in as volunteers and leads (People -> "Sign in as"); the admin's own session is parked in `sh_admin_session` and every start/stop is in the audit log.
 - Ministry "leads" are `ministry_members.isCoordinator`; the role enum still says `coordinator`.
-- Kiosk routes authenticate with the `sh_kiosk` cookie only and are limited to today's published Masses. Do not widen that.
+- Kiosk routes authenticate with the `sh_kiosk` cookie only and are limited to today's published Masses, and writes only inside the check-in window (Settings: opens 30 minutes before, closes 3 after). The screen shows one Mass, and nothing but a clock outside the window. Do not widen that.
+- A freed seat goes through `seatOpened`: the first eligible person on the waitlist gets it and is told, unless the Mass is under 24 hours away, in which case the ministry gets the open-slot text. Volunteer sign-up and waitlist joins respect `signupOpen`; staff assignment does not.
 
 ## Verification standard
 

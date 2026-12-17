@@ -3,11 +3,25 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getLiturgy, liveAssignment } from "@/lib/schedule";
 import { PageTitle } from "@/components/shell";
-import { Alert } from "@/components/ui";
+import { Alert, ConfirmButton } from "@/components/ui";
 import { LiturgyCard } from "@/components/liturgy-card";
 import { updateAssignment } from "@/app/app/actions";
 import { fmtDateLong, fmtTime } from "@/lib/time";
 import { blackoutsFor, isAway } from "@/lib/blackouts";
+import { getSettings, signupOpen } from "@/lib/settings";
+import { waitlistFor } from "@/lib/waitlist";
+
+const SAVED: Record<string, string> = {
+  signed_up: "You are signed up.",
+  confirm: "Confirmed.",
+  drop: "Dropped. The seat is open again.",
+  drop_filled: "Dropped. The next person on the waitlist has the seat.",
+  request_sub: "Marked as needing a sub. Your ministry has been told.",
+  request_sub_filled: "Someone on the waitlist took your seat. You are off the schedule for this Mass.",
+  undo_sub: "You are back on for this Mass.",
+  waitlist: "You are on the waitlist.",
+  waitlist_left: "You are off the waitlist.",
+};
 
 export default async function LiturgyPage({
   params,
@@ -24,6 +38,8 @@ export default async function LiturgyPage({
   const mine = l.positions.map((p) => liveAssignment(p)).find((a) => a?.userId === user.id);
   const away = isAway(await blackoutsFor(user.id), l.date);
   const self = `/app/liturgy/${id}`;
+  const locked = !signupOpen(await getSettings(), l.date);
+  const waiting = await waitlistFor(id);
 
   return (
     <>
@@ -44,7 +60,7 @@ export default async function LiturgyPage({
       )}
       {sp.ok && (
         <div className="mb-4">
-          <Alert kind="success">Saved.</Alert>
+          <Alert kind="success">{SAVED[sp.ok] ?? "Saved."}</Alert>
         </div>
       )}
       {l.notes && (
@@ -58,7 +74,7 @@ export default async function LiturgyPage({
             You are serving at this Mass.
             {mine.status === "sub_requested" && <span className="ml-2 text-yellow-800">Sub requested.</span>}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {mine.status !== "confirmed" && mine.status !== "sub_requested" && (
               <form action={updateAssignment}>
                 <input type="hidden" name="assignmentId" value={mine.id} />
@@ -86,12 +102,15 @@ export default async function LiturgyPage({
               <input type="hidden" name="assignmentId" value={mine.id} />
               <input type="hidden" name="action" value="drop" />
               <input type="hidden" name="return" value={self} />
-              <button className="btn-danger">Drop</button>
+              <ConfirmButton className="btn-danger" message="Drop this seat?">
+                Drop
+              </ConfirmButton>
             </form>
           </div>
+          {mine.status !== "sub_requested" && <p className="w-full text-base text-muted">Asking for a sub keeps you on the schedule until someone takes the seat. Drop gives it up now.</p>}
         </div>
       )}
-      <LiturgyCard liturgy={l} user={user} returnTo={self} away={away} />
+      <LiturgyCard liturgy={l} user={user} returnTo={self} away={away} locked={locked} waitlist={waiting} />
     </>
   );
 }

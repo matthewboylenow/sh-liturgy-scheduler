@@ -175,7 +175,7 @@ One table: weekends as rows (serif bold "Oct 3–4"), Mass times as columns ("Sa
 `{rounded.sm}`, 16px, tinted border and background: info navy/5, success green-50, warning gold/10, error red-50.
 
 ### Kiosk board
-Navy ground, white header text, clock in `{typography.kiosk-clock}`. Mass tabs are rounded-xl chips, the active one white on navy. Ministry groups are white/5 panels. A person tile is white with navy text and "Tap to check in" on the right; once checked in it turns solid green with a check mark and is disabled. Open slots are dashed gold outlines reading "Open. Tap to fill in." Toasts are white pills at the bottom center with an Undo link in rust.
+Two states. Locked (outside the check-in window): a near-black ground, the clock very large, and one serif line, "Check-in opens at 9:30 AM", with the Mass under it. No names, nothing to tap. Open: navy ground, the Mass time as the title, the clock and "Closes at" on the right, and "Tap your name" above the tiles. One Mass only, no tabs. Ministry groups are white/5 panels, those with people to check in first. A person tile is white, 80px tall, name at 24px, "Tap to check in" on the right; once checked in it turns solid green with a check mark and is disabled. Seat numbers are not shown, role names are. Open seats collapse into one dashed gold row per ministry, "2 open seats · Fill in". Toasts are white pills at the bottom center with an Undo link in rust.
 
 ## Motion
 

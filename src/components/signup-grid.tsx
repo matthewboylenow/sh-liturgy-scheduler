@@ -15,6 +15,7 @@ export type GridMass = {
   title: string | null;
   mine: string | null; // "EM #2" when the viewer already holds a seat here
   away: boolean;
+  waiting: boolean; // the viewer is on the waitlist for this Mass
   options: SeatOption[];
   filledOpen: { open: number; total: number }; // across the viewer's ministries
 };
@@ -86,7 +87,7 @@ export function SignupGrid({ columns, rows, returnTo }: { columns: GridColumn[];
         <span className="inline-flex items-center gap-2"><span className="inline-block h-4 w-4 rounded border-2 border-rust" /> open</span>
         <span className="inline-flex items-center gap-2"><span className="inline-block h-4 w-4 rounded bg-rust" /> picked</span>
         <span className="inline-flex items-center gap-2"><span className="inline-block h-4 w-4 rounded bg-green-700" /> you are serving</span>
-        <span className="inline-flex items-center gap-2"><span className="inline-block h-4 w-4 rounded bg-sand" /> full or away</span>
+        <span className="inline-flex items-center gap-2"><span className="inline-block h-4 w-4 rounded bg-sand" /> full or away. Tap a full Mass to join its waitlist.</span>
       </p>
 
       {count > 0 && (
@@ -198,7 +199,14 @@ function Cell({ m, pick, onToggle }: { m: GridMass; pick?: Pick; onToggle: (m: G
     );
   }
   if (m.away) return <div className={`${base} bg-sand text-muted`} title="You are away">away</div>;
-  if (m.options.length === 0) return <div className={`${base} bg-sand text-muted`} title="No open seats in your ministries">full</div>;
+  if (m.options.length === 0) {
+    return (
+      <Link href={`/app/liturgy/${m.id}`} className={`${base} bg-sand ${m.waiting ? "font-semibold text-navy" : "text-muted"} hover:bg-line`} title={m.waiting ? "You are on the waitlist" : "No open seats. Tap to join the waitlist"}>
+        <span>{m.waiting ? "waiting" : "full"}</span>
+        {!m.waiting && <span className="text-xs underline">waitlist</span>}
+      </Link>
+    );
+  }
   if (pick) {
     return (
       <button type="button" onClick={() => onToggle(m)} className={`${base} bg-rust text-white shadow-[inset_0_0_0_2px_rgba(255,255,255,.35)]`} aria-pressed="true">

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users, blackouts, auditLog } from "@/db/schema";
-import { notifyMinistryOpenSlot } from "@/lib/alerts";
+import { joinWaitlist, leaveWaitlist, seatOpened } from "@/lib/waitlist";
 import { requireUser, hashPassword, verifyPassword, issueOtp, verifyOtp } from "@/lib/auth";
 import { claimPosition, changeAssignment, ScheduleError } from "@/lib/schedule";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
@@ -67,15 +67,33 @@ export async function updateAssignment(formData: FormData) {
     throw e;
   }
 
-  // If someone drops or asks for a sub within 10 days, let the rest of the ministry know right away.
-  if (action === "drop" || action === "request_sub") {
-    const l = result.position.liturgy;
-    const daysOut = (l.startsAt.getTime() - Date.now()) / 86400_000;
-    if (daysOut <= 10) await notifyMinistryOpenSlot(result.position.ministryId, l, user.id);
-  }
+  // The waitlist gets a freed seat first. With nobody waiting, the rest of the ministry hears about it.
+  let filled = false;
+  if (action === "drop" || action === "request_sub") filled = !!(await seatOpened(result.positionId, { excludeUserId: user.id }));
 
   revalidatePath("/app");
-  redirect(`${ret}?ok=${action}`);
+  redirect(`${ret}?ok=${action}${filled ? "_filled" : ""}`);
+}
+
+export async function joinWaitlistAction(formData: FormData) {
+  const user = await requireUser();
+  const liturgyId = String(formData.get("liturgyId"));
+  const ret = `/app/liturgy/${liturgyId}`;
+  try {
+    await joinWaitlist(user, liturgyId, String(formData.get("ministryId")), String(formData.get("role") ?? ""));
+  } catch (e) {
+    if (e instanceof ScheduleError) redirect(`${ret}?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  revalidatePath("/app");
+  redirect(`${ret}?ok=waitlist`);
+}
+
+export async function leaveWaitlistAction(formData: FormData) {
+  const user = await requireUser();
+  await leaveWaitlist(String(formData.get("id")), user.id, user.id);
+  revalidatePath("/app");
+  redirect(`${back(formData, "/app/mine")}?ok=waitlist_left`);
 }
 
 export async function updateProfile(formData: FormData) {
