@@ -3,21 +3,71 @@ import { getSettings } from "@/lib/settings";
 import { PageTitle } from "@/components/shell";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/ui";
-import { saveNoShowSettings } from "@/app/admin/actions";
+import { saveKioskSettings, saveNoShowSettings, saveSignupWindow } from "@/app/admin/actions";
+import { fmtDateLong } from "@/lib/time";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   await requireAdmin();
-  const { noShow } = await getSettings();
+  const { noShow, signup, kiosk } = await getSettings();
   const hours = Math.floor(noShow.offsetMinutes / 60);
   const minutes = noShow.offsetMinutes % 60;
   return (
     <>
       <PageTitle title="Settings" />
       <Flash sp={sp} />
-      <form action={saveNoShowSettings} className="card max-w-xl space-y-4 p-4">
+      <div className="grid max-w-5xl gap-4 lg:grid-cols-2 lg:items-start">
+      <form action={saveSignupWindow} className="card space-y-4 p-4">
+        <div>
+          <h2 className="text-lg">Volunteer sign-up</h2>
+          <p className="text-sm text-muted">
+            {signup.through ? `Open through ${fmtDateLong(signup.through)}.` : "Every published Mass is open."} Later Masses stay hidden from the sign-up page until you move the date. Staff can assign people to any Mass at any time.
+          </p>
+        </div>
+        <fieldset className="space-y-2 text-sm">
+          <legend className="label">Volunteers can sign up for</legend>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="mode" value="all" defaultChecked={!signup.through} /> Every published Mass
+          </label>
+          <label className="flex flex-wrap items-center gap-2">
+            <input type="radio" name="mode" value="date" defaultChecked={!!signup.through} /> Published Masses through
+            <input type="date" name="through" defaultValue={signup.through ?? ""} className="input w-auto!" aria-label="Last date open for sign-up" />
+          </label>
+        </fieldset>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="announce" className="mt-0.5" />
+          <span>
+            Tell volunteers
+            <span className="block text-xs text-muted">One text (or an email, for people who do not take texts) to every active volunteer, with a link to the sign-up page.</span>
+          </span>
+        </label>
+        <SubmitButton>Save</SubmitButton>
+      </form>
+
+      <form action={saveKioskSettings} className="card space-y-4 p-4">
+        <div>
+          <h2 className="text-lg">Check-in screen</h2>
+          <p className="text-sm text-muted">The screen shows one Mass at a time and only inside this window. Outside it, the screen is locked and shows when check-in opens. Staff can still check people in from the Mass page.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          Opens <input type="number" name="opensBefore" min={1} max={240} defaultValue={kiosk.opensBefore} className="input w-20!" aria-label="Minutes before Mass" /> minutes before Mass
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          Closes <input type="number" name="closesAfter" min={0} max={120} defaultValue={kiosk.closesAfter} className="input w-20!" aria-label="Minutes after Mass starts" /> minutes after Mass starts
+        </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="fillIn" defaultChecked={kiosk.fillIn} className="mt-0.5" />
+          <span>
+            Fill-ins at the screen
+            <span className="block text-xs text-muted">Tapping an open seat lists the ministry roster so a walk-in can take it. Turn this off if the screen sits where anyone can reach it.</span>
+          </span>
+        </label>
+        <SubmitButton>Save</SubmitButton>
+      </form>
+
+      <form action={saveNoShowSettings} className="card space-y-4 p-4">
         <div>
           <h2 className="text-lg">No-show alert</h2>
           <p className="text-sm text-muted">Tells each ministry lead who has not checked in at the kiosk. Admins get it for ministries with no lead. Once per Mass.</p>
@@ -37,17 +87,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <fieldset className="space-y-2 text-sm">
           <legend className="label">When</legend>
           <div className="flex flex-wrap items-center gap-2">
-            <select name="when" className="input w-auto" defaultValue={noShow.when}>
+            <select name="when" className="input w-auto!" defaultValue={noShow.when}>
               <option value="before">Before Mass starts</option>
               <option value="after">After Mass starts</option>
             </select>
-            <input type="number" name="hours" min={0} max={12} defaultValue={hours} className="input w-20" aria-label="Hours" /> h
-            <input type="number" name="minutes" min={0} max={59} defaultValue={minutes} className="input w-20" aria-label="Minutes" /> min
+            <input type="number" name="hours" min={0} max={12} defaultValue={hours} className="input w-20!" aria-label="Hours" /> h
+            <input type="number" name="minutes" min={0} max={59} defaultValue={minutes} className="input w-20!" aria-label="Minutes" /> min
           </div>
           <p className="text-xs text-muted">The check runs every 15 minutes on Saturdays and Sundays, so the alert lands within 15 minutes of the time you set. Someone marked &quot;needs a sub&quot; is not counted.</p>
         </fieldset>
         <SubmitButton>Save</SubmitButton>
       </form>
+      </div>
     </>
   );
 }

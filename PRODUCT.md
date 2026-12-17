@@ -27,7 +27,9 @@ Volunteers use it on phones, often on Saturday morning after a reminder text. St
 - Open sign-up model: staff publish Masses with position counts, volunteers claim slots only in ministries they belong to.
 - Roles: volunteer, coordinator (scoped to their ministries), admin. Staff always get a texted code after their password. Microsoft 365 sign-in is staff-only.
 - Notifications: SMS reminders two days out with YES/NO replies, email reminders, open-slot alerts to the ministry, daily digest.
-- Kiosk: tap-your-name check-in, fill-in from the ministry roster, five-minute undo. No PIN, no login on the device.
+- Kiosk: tap-your-name check-in, fill-in from the ministry roster (can be turned off), five-minute undo. No PIN, no login on the device. It sits in the church where anyone can reach it, so it shows one Mass and only from 30 minutes before until 3 minutes after the start; otherwise it is locked.
+- Waitlist: a volunteer can wait for a full Mass; a freed seat goes to the first person waiting, who is told by text and email.
+- Sign-up window: an admin sets the last date volunteers can sign up for and can text and email everyone when it moves.
 - Constraints: no self-registration, volunteer names come from admin-managed rosters; no photos of minors on the kiosk; everything must be legible for older eyes.
 
 ## Brand Commitments

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { assignments, positions, auditLog } from "@/db/schema";
-import { getKiosk, liturgyIsToday } from "@/lib/kiosk";
+import { getKiosk, checkInOpen, kioskToday } from "@/lib/kiosk";
 import { getMinistryMembers } from "@/lib/schedule";
 
 /** GET ?ministryId= -> members list for the fill-in picker */
@@ -11,6 +11,11 @@ export async function GET(req: NextRequest) {
   if (!k) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const ministryId = req.nextUrl.searchParams.get("ministryId");
   if (!ministryId) return NextResponse.json({ error: "ministryId required" }, { status: 400 });
+  // The roster is only handed out while a Mass is open for check-in, and only when fill-ins are on.
+  const today = await kioskToday();
+  const now = Date.now();
+  if (!today.fillIn || !today.masses.some((m) => new Date(m.opensAt).getTime() <= now && now < new Date(m.closesAt).getTime()))
+    return NextResponse.json({ error: "Check-in is closed." }, { status: 403 });
   const members = await getMinistryMembers(ministryId);
   return NextResponse.json({
     members: members.filter((m) => m.status !== "inactive").map((m) => ({ id: m.id, name: `${m.firstName} ${m.lastName}` })),
@@ -26,7 +31,9 @@ export async function POST(req: NextRequest) {
 
   const p = await db.query.positions.findFirst({ where: eq(positions.id, positionId), with: { assignments: true } });
   if (!p) return NextResponse.json({ error: "not found" }, { status: 404 });
-  if (!(await liturgyIsToday(p.liturgyId))) return NextResponse.json({ error: "That Mass is not today." }, { status: 400 });
+  const open = await checkInOpen(p.liturgyId);
+  if (!open.ok) return NextResponse.json({ error: open.error }, { status: 400 });
+  if (!open.fillIn) return NextResponse.json({ error: "Fill-ins are turned off on this screen." }, { status: 403 });
 
   const live = p.assignments.find((a) => a.status !== "declined");
   if (live && live.status !== "sub_requested") return NextResponse.json({ error: "That slot is already filled." }, { status: 409 });

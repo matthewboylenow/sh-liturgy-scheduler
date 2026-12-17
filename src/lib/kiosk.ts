@@ -5,6 +5,8 @@ import { kiosks, liturgies } from "@/db/schema";
 import { sha256 } from "./auth";
 import { getLiturgies, liveAssignment } from "./schedule";
 import { todayLocal } from "./time";
+import { getSettings } from "./settings";
+import type { KioskSettings } from "@/db/schema";
 
 export const KIOSK_COOKIE = "sh_kiosk";
 
@@ -33,6 +35,8 @@ export type KioskMass = {
   title: string | null;
   time: string;
   startsAt: string;
+  opensAt: string; // check-in for this Mass is allowed from here
+  closesAt: string; // until here
   location: string;
   notes: string | null;
   ministries: {
@@ -52,9 +56,15 @@ export type KioskMass = {
   }[];
 };
 
+/** When check-in for a Mass is allowed: a little before it starts until just after. */
+export function checkInWindow(startsAt: Date, k: KioskSettings) {
+  return { opensAt: new Date(startsAt.getTime() - k.opensBefore * 60_000), closesAt: new Date(startsAt.getTime() + k.closesAfter * 60_000) };
+}
+
 /** Today's published Masses, shaped for the kiosk. */
-export async function kioskToday(): Promise<{ date: string; masses: KioskMass[] }> {
+export async function kioskToday(): Promise<{ date: string; masses: KioskMass[]; fillIn: boolean }> {
   const date = todayLocal();
+  const { kiosk } = await getSettings();
   const list = await getLiturgies({ from: date, to: date, statuses: ["published"] });
   const masses: KioskMass[] = list.map((l) => {
     const byMin = new Map<string, KioskMass["ministries"][number]>();
@@ -79,15 +89,26 @@ export async function kioskToday(): Promise<{ date: string; masses: KioskMass[] 
       title: l.title,
       time: l.time,
       startsAt: l.startsAt.toISOString(),
+      opensAt: checkInWindow(l.startsAt, kiosk).opensAt.toISOString(),
+      closesAt: checkInWindow(l.startsAt, kiosk).closesAt.toISOString(),
       location: l.location,
       notes: l.notes,
       ministries: [...byMin.values()],
     };
   });
-  return { date, masses };
+  return { date, masses, fillIn: kiosk.fillIn };
 }
 
-export async function liturgyIsToday(liturgyId: string) {
-  const [l] = await db.select({ date: liturgies.date, status: liturgies.status }).from(liturgies).where(eq(liturgies.id, liturgyId));
-  return !!l && l.date === todayLocal() && l.status === "published";
+/**
+ * Whether the kiosk may change check-ins for this Mass at `at` (the moment of the tap).
+ * Today's published Masses only, and only inside the check-in window.
+ */
+export async function checkInOpen(liturgyId: string, at = new Date()): Promise<{ ok: true; fillIn: boolean } | { ok: false; error: string }> {
+  const [l] = await db.select({ date: liturgies.date, status: liturgies.status, startsAt: liturgies.startsAt }).from(liturgies).where(eq(liturgies.id, liturgyId));
+  if (!l || l.date !== todayLocal() || l.status !== "published") return { ok: false, error: "That Mass is not today." };
+  const { kiosk } = await getSettings();
+  const w = checkInWindow(l.startsAt, kiosk);
+  if (at < w.opensAt) return { ok: false, error: "Check-in for that Mass is not open yet." };
+  if (at >= w.closesAt) return { ok: false, error: "Check-in for that Mass has closed." };
+  return { ok: true, fillIn: kiosk.fillIn };
 }

@@ -1,10 +1,11 @@
 import { and, asc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { assignments, liturgies, positions, ministries, ministryMembers, users, auditLog, type Liturgy, type MassTime } from "@/db/schema";
+import { assignments, liturgies, positions, ministries, ministryMembers, users, auditLog, waitlist, type Liturgy, type MassTime } from "@/db/schema";
 import { addDaysLocal, localToUtc, todayLocal } from "./time";
 import type { SessionUser } from "./auth";
 import { onBlackout } from "./blackouts";
 import { canManageMinistry } from "./auth";
+import { getSettings, signupOpen } from "./settings";
 
 export type PositionWithAssignment = {
   id: string;
@@ -25,6 +26,11 @@ export type PositionWithAssignment = {
 export type LiturgyFull = Liturgy & { positions: PositionWithAssignment[] };
 
 export const LIVE = ["signed_up", "confirmed", "sub_requested"] as const;
+
+/** The role a seat label stands for: "Guitar 2" -> "Guitar", "#3" or none -> "". */
+export function seatRole(label: string | null) {
+  return label && !/^#\d+$/.test(label) ? label.replace(/\s\d+$/, "") : "";
+}
 
 /** The single live assignment for a position, if any. */
 export function liveAssignment(p: PositionWithAssignment) {
@@ -202,6 +208,7 @@ export async function claimPosition(user: SessionUser, positionId: string, actor
     if (pos.liturgy.status !== "published") throw new ScheduleError("That Mass is not open for sign-up.");
     if (pos.liturgy.startsAt < new Date()) throw new ScheduleError("That Mass has already happened.");
     if (!user.ministryIds.includes(pos.ministryId)) throw new ScheduleError("You are not a member of that ministry.");
+    if (!signupOpen(await getSettings(), pos.liturgy.date)) throw new ScheduleError("Sign-up for that Mass is not open yet.");
   }
 
   const live = pos.assignments.find((a) => a.status !== "declined");
@@ -232,6 +239,8 @@ export async function claimPosition(user: SessionUser, positionId: string, actor
   } catch {
     throw new ScheduleError("Someone took that slot a moment ago.");
   }
+  // Serving now, so no longer waiting for a seat at this Mass.
+  await db.delete(waitlist).where(and(eq(waitlist.liturgyId, pos.liturgyId), eq(waitlist.userId, user.id)));
   await db.insert(auditLog).values({
     actorId: acting,
     action: isSelf ? "assignment.claim" : "assignment.assign",

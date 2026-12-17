@@ -1,7 +1,8 @@
 /**
  * End-to-end smoke test. Runs the whole product once against a LOCAL database:
  * staff login (password + code), generate + publish 3 weeks, add a volunteer, accept invite,
- * sign up, passwordless login, kiosk key + tap check-in + fill-in picker, admin sees check-in, crons.
+ * sign up, waitlist join and promotion, passwordless login, kiosk key + locked screen + tap check-in +
+ * fill-in picker, admin sees check-in, crons.
  *
  * Requirements (local only, never against Neon):
  *   - Postgres reachable by `psql` with DATABASE_URL matching (default below), migrated + seeded with
@@ -93,15 +94,38 @@ await v.screenshot({ path: `${shots}/07-volunteer-home.png`, fullPage: true });
 step("volunteer signs up");
 await v.goto(`${BASE}/app/schedule`);
 await v.screenshot({ path: `${shots}/08-schedule.png`, fullPage: true });
+await v.locator("button:has-text('open')").first().click();
+await v.locator("button:has-text('Extraordinary Ministers')").click(); // Mary is in two ministries, so the sheet asks which seat
 await v.locator("button:has-text('Sign up')").first().click();
-await v.waitForURL(/ok=signed_up/);
+await v.waitForURL(/ok=signed/);
 await v.screenshot({ path: `${shots}/09-signed-up.png`, fullPage: true });
 const nAssign = sql("select count(*) from assignments where status<>'declined'");
 console.log("  assignments:", nAssign);
 if (nAssign !== "1") throw new Error("expected 1 assignment");
-// try a second sign-up at same mass should be blocked -> just check mine page shows it
 await v.goto(`${BASE}/app/mine`);
 await v.screenshot({ path: `${shots}/10-mine.png`, fullPage: true });
+
+// 5b. Waitlist: fill every EM seat at a Mass two weeks out, Mary waits, one person drops, Mary gets the seat
+step("waitlist");
+const em = sql("select id from ministries where short_name='EM'");
+const mary = sql("select id from users where email='mary@example.com'");
+const wl = sql(`select l.id from liturgies l where l.starts_at > now() + interval '10 days' and not exists (select 1 from positions p join assignments a on a.position_id=p.id where p.liturgy_id=l.id and a.user_id='${mary}') order by l.starts_at limit 1`);
+sql(`insert into users (first_name,last_name,email,status) select 'Filler', n::text, 'filler'||n||'@example.com', 'active' from generate_series(1,12) n on conflict do nothing`);
+sql(`insert into assignments (position_id,user_id) select p.id, u.id from (select id, row_number() over () n from positions where liturgy_id='${wl}' and ministry_id='${em}') p join (select id, row_number() over () n from users where email like 'filler%') u using (n)`);
+await v.goto(`${BASE}/app/liturgy/${wl}`);
+await v.click("button:has-text('Join waitlist')");
+await v.waitForURL(/ok=waitlist/);
+await v.screenshot({ path: `${shots}/09b-waitlist.png`, fullPage: true });
+if (sql(`select count(*) from waitlist where user_id='${mary}'`) !== "1") throw new Error("waitlist row missing");
+const victim = sql(`select a.id from assignments a join positions p on p.id=a.position_id where p.liturgy_id='${wl}' and p.ministry_id='${em}' and a.status<>'declined' limit 1`);
+await page.goto(`${BASE}/admin/schedule/${wl}`);
+if (!(await page.textContent("body")).includes("Waitlist")) throw new Error("admin page missing waitlist");
+page.once("dialog", (d) => d.accept());
+await page.locator(`form:has(input[value="${victim}"]) button:has-text("Remove")`).click();
+await page.waitForURL(/moved%20up|moved\+up/);
+if (sql(`select count(*) from assignments a join positions p on p.id=a.position_id where p.liturgy_id='${wl}' and a.user_id='${mary}' and a.status<>'declined'`) !== "1") throw new Error("waitlist promotion failed");
+if (sql(`select count(*) from waitlist where user_id='${mary}'`) !== "0") throw new Error("waitlist row not cleared");
+console.log("  promoted from waitlist");
 
 // 6. Volunteer passwordless login flow (sign out, text me a code)
 step("volunteer code login");
@@ -122,12 +146,23 @@ await page.locator("form").filter({ hasText: "Add a kiosk" }).locator("button").
 await page.waitForURL(/newKey=/);
 const key = new URL(page.url()).searchParams.get("newKey");
 // move the liturgy Mary is on to today so it shows on the kiosk
-const lid = sql("select l.id from assignments a join positions p on p.id=a.position_id join liturgies l on l.id=p.liturgy_id where a.status<>'declined' limit 1");
-sql(`update liturgies set date=current_date, starts_at=now()+interval '1 hour' where id='${lid}'`);
+const lid = sql(`select l.id from assignments a join positions p on p.id=a.position_id join liturgies l on l.id=p.liturgy_id where a.status<>'declined' and a.user_id='${mary}' order by a.created_at limit 1`);
+const todayNY = sql("select (now() at time zone 'America/New_York')::date");
+// two hours out: the screen is locked and shows no names
+sql(`update liturgies set date='${todayNY}', starts_at=now()+interval '2 hours' where id='${lid}'`);
 const kctx = await browser.newContext({ viewport: { width: 1024, height: 600 } });
 const k = await kctx.newPage();
 await k.goto(`${BASE}/kiosk?key=${key}`);
 await k.waitForURL(/\/kiosk$/);
+await k.waitForSelector("text=Check-in opens at");
+if (await k.locator("text=Mary Smith").count()) throw new Error("locked kiosk shows names");
+await k.screenshot({ path: `${shots}/10b-kiosk-locked.png` });
+const maryA = sql(`select a.id from assignments a join positions p on p.id=a.position_id where p.liturgy_id='${lid}' and a.user_id='${mary}' and a.status<>'declined'`);
+const early = await k.request.post(`${BASE}/api/kiosk/checkin`, { data: { assignmentId: maryA } });
+if (early.status() !== 400) throw new Error("check-in allowed outside the window");
+// fifteen minutes out: inside the window
+sql(`update liturgies set starts_at=now()+interval '15 minutes' where id='${lid}'`);
+await k.reload();
 await k.waitForSelector("button:has-text('Mary Smith')");
 await k.screenshot({ path: `${shots}/11-kiosk.png` });
 await k.click("button:has-text('Mary Smith')");
@@ -135,11 +170,11 @@ await k.click("button:has-text(\"Yes, I'm here\")");
 await k.waitForSelector("text=checked in");
 await k.waitForTimeout(1500);
 await k.screenshot({ path: `${shots}/12-kiosk-checked-in.png` });
-const checked = sql("select count(*) from assignments where checked_in_at is not null");
+const checked = sql(`select count(*) from assignments where checked_in_at is not null and user_id='${mary}'`);
 console.log("  checked in:", checked);
 if (checked !== "1") throw new Error("check-in failed");
 // fill-in flow on an open slot
-await k.locator("button:has-text('Open')").first().click();
+await k.locator("button:has-text('Fill in')").first().click();
 await k.waitForSelector("text=Who is covering");
 await k.screenshot({ path: `${shots}/13-kiosk-fill.png` });
 

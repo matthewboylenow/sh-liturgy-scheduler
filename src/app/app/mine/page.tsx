@@ -3,7 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { getMyAssignments } from "@/lib/schedule";
 import { PageTitle, StatusPill } from "@/components/shell";
 import { Alert, ConfirmButton } from "@/components/ui";
-import { updateAssignment } from "@/app/app/actions";
+import { leaveWaitlistAction, updateAssignment } from "@/app/app/actions";
+import { myWaitlist } from "@/lib/waitlist";
 import { fmtDate, fmtTime } from "@/lib/time";
 import { format, parseISO } from "date-fns";
 
@@ -12,11 +13,11 @@ export const metadata = { title: "My schedule" };
 export default async function MinePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const user = await requireUser();
-  const [upcoming, past] = await Promise.all([getMyAssignments(user.id), getMyAssignments(user.id, { past: true })]);
+  const [upcoming, past, waiting] = await Promise.all([getMyAssignments(user.id), getMyAssignments(user.id, { past: true }), myWaitlist(user.id)]);
 
   return (
     <>
-      <PageTitle title="My schedule" eyebrow="Your Masses" subtitle="If you cannot make it, drop or ask for a sub early." />
+      <PageTitle title="My schedule" eyebrow="Your Masses" subtitle="Asking for a sub keeps you on the schedule until someone takes the seat. Drop gives it up now." />
       {sp.error && (
         <div className="mb-4">
           <Alert kind="error">{sp.error}</Alert>
@@ -25,7 +26,17 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
       {sp.ok && (
         <div className="mb-4">
           <Alert kind="success">
-            {sp.ok === "drop" ? "Dropped. The seat is open again." : sp.ok === "request_sub" ? "Marked as needing a sub. Your ministry has been told." : "Saved."}
+            {sp.ok === "drop"
+              ? "Dropped. The seat is open again."
+              : sp.ok === "drop_filled"
+                ? "Dropped. The next person on the waitlist has the seat."
+                : sp.ok === "request_sub"
+                  ? "Marked as needing a sub. Your ministry has been told."
+                  : sp.ok === "request_sub_filled"
+                    ? "Someone on the waitlist took your seat. You are off the schedule for that Mass."
+                    : sp.ok === "waitlist_left"
+                      ? "You are off the waitlist."
+                      : "Saved."}
           </Alert>
         </div>
       )}
@@ -93,6 +104,32 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
             );
           })}
         </ul>
+      )}
+
+      {waiting.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-1 text-xl font-bold text-navy">Waitlist</h2>
+          <p className="mb-3 text-base text-muted">If a seat opens at least a day before Mass, it is yours and a text or email tells you.</p>
+          <ul className="card divide-y divide-line/70">
+            {waiting.map((w) => (
+              <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-base">
+                <Link href={`/app/liturgy/${w.liturgy.id}`} className="min-w-0 font-semibold text-navy hover:underline">
+                  <span className="whitespace-nowrap">
+                    {fmtDate(w.liturgy.date)} · {fmtTime(w.liturgy.time)}
+                  </span>
+                  <span className="ml-2 font-normal text-muted">
+                    {w.ministry.name}
+                    {w.role ? ` · ${w.role}` : ""}
+                  </span>
+                </Link>
+                <form action={leaveWaitlistAction}>
+                  <input type="hidden" name="id" value={w.id} />
+                  <button className="btn-ghost min-h-10 px-3 py-1.5 text-sm">Leave waitlist</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {past.length > 0 && (

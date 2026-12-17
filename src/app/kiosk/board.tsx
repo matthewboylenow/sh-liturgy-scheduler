@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { KioskMass } from "@/lib/kiosk";
 
-type Today = { date: string; masses: KioskMass[]; now: string; kiosk: { name: string } };
+type Today = { date: string; masses: KioskMass[]; fillIn: boolean; now: string; kiosk: { name: string } };
 type Slot = KioskMass["ministries"][number]["slots"][number];
 type Queued = { assignmentId: string; at: string; name: string };
 
@@ -27,11 +27,13 @@ function fmtTime(t: string) {
   const [h, m] = t.split(":").map(Number);
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 }
+const clockTime = (d: Date | string) => new Date(d).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const ms = (iso: string) => new Date(iso).getTime();
 
-export function KioskBoard({ kioskName, parish }: { kioskName: string; parish: string }) {
+export function KioskBoard({ parish }: { parish: string }) {
   const [data, setData] = useState<Today | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null); // liturgy id
+  const [skew, setSkew] = useState(0); // server clock minus this screen's clock, so a drifting Pi still opens on time
   const [confirm, setConfirm] = useState<{ slot: Slot; ministry: string } | null>(null);
   const [fill, setFill] = useState<{ slot: Slot; ministryId: string; ministry: string } | null>(null);
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
@@ -67,7 +69,9 @@ export function KioskBoard({ kioskName, parish }: { kioskName: string; parish: s
       await flush();
       const r = await fetch("/api/kiosk/today", { cache: "no-store" });
       if (!r.ok) throw new Error(r.status === 401 ? "This screen is no longer authorized." : "Could not load today's schedule.");
-      setData(await r.json());
+      const d: Today = await r.json();
+      setData(d);
+      setSkew(ms(d.now) - Date.now());
       setError(null);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -91,15 +95,22 @@ export function KioskBoard({ kioskName, parish }: { kioskName: string; parish: s
     };
   }, [load]);
 
-  // Pick the "current" Mass: the first one that hasn't ended (start + 90 min), else the last one
-  const currentId = useMemo(() => {
-    if (!data?.masses.length) return null;
-    const now = new Date(data.now).getTime();
-    const live = data.masses.find((m) => new Date(m.startsAt).getTime() + 90 * 60_000 > now);
-    return (live ?? data.masses[data.masses.length - 1]).id;
-  }, [data]);
-  const activeId = selected ?? currentId;
-  const mass = data?.masses.find((m) => m.id === activeId) ?? null;
+  // Only one Mass is ever on screen: the one whose check-in window is open right now.
+  const now = clock.getTime() + skew;
+  const mass = data?.masses.find((m) => ms(m.opensAt) <= now && now < ms(m.closesAt)) ?? null;
+  const next = data?.masses.find((m) => ms(m.opensAt) > now) ?? null;
+  // A Mass that started in the last hour and is now closed, so a latecomer sees why their name is gone.
+  const closed = !mass ? ([...(data?.masses ?? [])].reverse().find((m) => ms(m.closesAt) <= now && now - ms(m.startsAt) < 60 * 60_000) ?? null) : null;
+  const massId = mass?.id ?? null;
+
+  // When the window closes (or the next one opens), put away anything left open on screen.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setConfirm(null);
+      setFill(null);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [massId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -172,118 +183,126 @@ export function KioskBoard({ kioskName, parish }: { kioskName: string; parish: s
       )
     : null;
 
+  if (!mass) {
+    return (
+      <main className="kiosk flex min-h-full flex-1 flex-col items-center justify-center bg-[#0B1226] p-10 text-center text-white">
+        <div className="text-sm font-semibold uppercase tracking-[0.14em] text-white/50">{parish} · Ministry check-in</div>
+        <div className="mt-6 font-serif text-8xl tabular-nums">{clockTime(clock)}</div>
+        <div className="mt-2 text-xl text-white/60">{clock.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
+        <div className="mt-10 max-w-2xl">
+          {!data && !error && <p className="text-2xl text-white/60">Loading</p>}
+          {closed && <p className="mb-4 text-2xl text-white/80">Check-in for the {fmtTime(closed.time)} Mass has closed.</p>}
+          {data && next && (
+            <>
+              <p className="font-serif text-4xl">Check-in opens at {clockTime(next.opensAt)}</p>
+              <p className="mt-2 text-2xl text-white/70">
+                for the {fmtTime(next.time)} Mass{next.title ? ` · ${next.title}` : ""}
+              </p>
+            </>
+          )}
+          {data && !next && <p className="font-serif text-4xl">{data.masses.length ? "No more Masses today" : "No Masses today"}</p>}
+        </div>
+        {error && <div className="mt-8 rounded-lg bg-rust px-5 py-3 text-base">{error}</div>}
+        {!error && queued.length > 0 && <div className="mt-8 rounded-lg bg-gold/30 px-5 py-3 text-base text-gold">{queued.length} check-in{queued.length === 1 ? "" : "s"} waiting to send.</div>}
+      </main>
+    );
+  }
+
   return (
     <main className="kiosk flex min-h-full flex-1 flex-col bg-navy text-white">
-      <header className="flex items-center justify-between border-b border-white/10 px-6 py-3">
-        <div>
-          <div className="font-serif text-2xl">{parish} · Ministry check-in</div>
-          <div className="text-sm text-white/60">
-            {clock.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })} · {kioskName}
-          </div>
+      <header className="flex items-center justify-between gap-6 border-b border-white/10 px-6 py-4">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold uppercase tracking-[0.14em] text-white/60">{parish} · Ministry check-in</div>
+          <h1 className="font-serif text-4xl">
+            {fmtTime(mass.time)} Mass {mass.title && <span className="text-white/70">· {mass.title}</span>}
+          </h1>
         </div>
-        <div className="font-serif text-4xl tabular-nums">{clock.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</div>
+        <div className="shrink-0 text-right">
+          <div className="font-serif text-4xl tabular-nums">{clockTime(clock)}</div>
+          <div className="text-base text-white/60">Closes at {clockTime(mass.closesAt)}</div>
+        </div>
       </header>
 
-      {error && <div className="bg-rust px-6 py-2 text-sm">{error}</div>}
-      {!error && queued.length > 0 && <div className="bg-gold/30 px-6 py-2 text-sm text-gold">{queued.length} check-in{queued.length === 1 ? "" : "s"} waiting to send.</div>}
+      {error && <div className="bg-rust px-6 py-2 text-base">{error}</div>}
+      {!error && queued.length > 0 && <div className="bg-gold/30 px-6 py-2 text-base text-gold">{queued.length} check-in{queued.length === 1 ? "" : "s"} waiting to send.</div>}
 
-      {data && data.masses.length === 0 && (
-        <div className="flex flex-1 items-center justify-center p-10 text-center">
-          <div>
-            <div className="font-serif text-3xl">No Masses today</div>
-            <p className="mt-2 text-white/60">Today&apos;s published Masses appear here.</p>
-          </div>
+      <section className="flex-1 overflow-y-auto px-6 pb-24 pt-4">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+          <p className="text-2xl font-semibold">Tap your name</p>
+          {totals && (
+            <div className="text-base text-white/70">
+              <span className="text-green-300">{totals.here} here</span> · {totals.total - totals.here - totals.open} expected · <span className={totals.open ? "text-gold" : ""}>{totals.open} open</span>
+            </div>
+          )}
         </div>
-      )}
-
-      {data && data.masses.length > 0 && (
-        <>
-          <nav className="flex gap-2 overflow-x-auto px-6 py-3">
-            {data.masses.map((m) => {
-              const active = m.id === activeId;
-              const here = m.ministries.reduce((n, g) => n + g.slots.filter((s) => s.checkedInAt).length, 0);
-              const total = m.ministries.reduce((n, g) => n + g.slots.length, 0);
+        {mass.notes && <div className="mb-4 rounded-lg bg-gold/20 px-4 py-3 text-lg text-gold">{mass.notes}</div>}
+        {mass.ministries.length === 0 && <p className="py-10 text-center text-xl text-white/60">No seats at this Mass.</p>}
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {/* Ministries with people to check in come first, and names come before open seats. */}
+          {[...mass.ministries]
+            .sort((x, y) => Number(y.slots.some((s) => s.assignmentId && s.status !== "sub_requested")) - Number(x.slots.some((s) => s.assignmentId && s.status !== "sub_requested")))
+            .map((g) => {
+              const isOpen = (s: Slot) => !s.assignmentId || s.status === "sub_requested";
+              const named = g.slots.filter((s) => !isOpen(s));
+              const open = g.slots.filter(isOpen);
               return (
-                <button
-                  key={m.id}
-                  onClick={() => setSelected(m.id)}
-                  className={`shrink-0 rounded-xl px-5 py-3 text-left transition ${active ? "bg-white text-navy" : "bg-white/10 hover:bg-white/20"}`}
-                >
-                  <div className="text-xl font-semibold">{fmtTime(m.time)}</div>
-                  <div className={`text-xs ${active ? "text-navy/60" : "text-white/60"}`}>
-                    {m.title ?? m.location} · {total ? `${here}/${total} here` : "no seats"}
+                <div key={g.id} className="rounded-xl bg-white/5 p-3">
+                  <div className="mb-2 flex items-center gap-2 text-lg">
+                    <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: g.color }} />
+                    <span className="font-semibold">{g.name}</span>
+                    <span className="ml-auto text-sm text-white/60">
+                      {g.slots.filter((s) => s.checkedInAt).length}/{g.slots.length}
+                    </span>
                   </div>
-                </button>
+                  <div className="grid gap-2">
+                    {named.map((s) => {
+                      const here = !!s.checkedInAt || (!!s.assignmentId && queuedIds.has(s.assignmentId));
+                      const role = s.label && !/^#\d+$/.test(s.label) ? s.label : null;
+                      return (
+                        <button
+                          key={s.positionId}
+                          disabled={here}
+                          onClick={() => setConfirm({ slot: s, ministry: g.name })}
+                          className={`flex min-h-20 items-center justify-between gap-3 rounded-lg px-4 py-3 text-left transition ${here ? "bg-green-600 text-white" : "bg-white text-navy hover:bg-cream active:scale-[0.99]"}`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-2xl font-medium">{s.name}</span>
+                            {role && <span className={`block text-base ${here ? "text-white/80" : "text-navy/60"}`}>{role}</span>}
+                          </span>
+                          <span className="shrink-0 text-base font-semibold">{here ? "✓ Here" : "Tap to check in"}</span>
+                        </button>
+                      );
+                    })}
+                    {open.length > 0 && (
+                      <button
+                        disabled={!data?.fillIn}
+                        onClick={() => openFill(open[0], g.id, g.shortName)}
+                        className="flex min-h-14 items-center justify-between gap-3 rounded-lg border-2 border-dashed border-gold/50 px-4 py-2 text-left text-lg text-gold enabled:hover:bg-gold/10"
+                      >
+                        <span>
+                          {open.length} open {open.length === 1 ? "seat" : "seats"}
+                        </span>
+                        {data?.fillIn && <span className="text-base font-semibold">Fill in</span>}
+                      </button>
+                    )}
+                  </div>
+                </div>
               );
             })}
-          </nav>
-
-          {mass && (
-            <section className="flex-1 overflow-y-auto px-6 pb-24">
-              <div className="mb-3 flex items-baseline justify-between">
-                <h1 className="font-serif text-3xl">
-                  {fmtTime(mass.time)} {mass.title && <span className="text-white/70">· {mass.title}</span>}
-                </h1>
-                {totals && (
-                  <div className="text-sm text-white/70">
-                    <span className="text-green-300">{totals.here} here</span> · {totals.total - totals.here - totals.open} expected · <span className={totals.open ? "text-gold" : ""}>{totals.open} open</span>
-                  </div>
-                )}
-              </div>
-              {mass.notes && <div className="mb-4 rounded-lg bg-gold/20 px-4 py-2 text-gold">{mass.notes}</div>}
-              {mass.ministries.length === 0 && <p className="py-10 text-center text-xl text-white/60">No seats at this Mass.</p>}
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {mass.ministries.map((g) => (
-                  <div key={g.id} className="rounded-xl bg-white/5 p-3">
-                    <div className="mb-2 flex items-center gap-2">
-                      <span className="h-3 w-3 rounded-full" style={{ background: g.color }} />
-                      <span className="font-semibold">{g.name}</span>
-                      <span className="ml-auto text-xs text-white/50">
-                        {g.slots.filter((s) => s.checkedInAt).length}/{g.slots.length}
-                      </span>
-                    </div>
-                    <div className="grid gap-2">
-                      {g.slots.map((s) => {
-                        const here = !!s.checkedInAt || (!!s.assignmentId && queuedIds.has(s.assignmentId));
-                        const open = !s.assignmentId || s.status === "sub_requested";
-                        return (
-                          <button
-                            key={s.positionId}
-                            disabled={here}
-                            onClick={() => (open ? openFill(s, g.id, g.shortName) : setConfirm({ slot: s, ministry: g.name }))}
-                            className={`flex min-h-[4.25rem] items-center justify-between rounded-lg px-4 py-3 text-left text-lg transition ${
-                              here ? "bg-green-500/90 text-white" : open ? "border-2 border-dashed border-gold/60 text-gold hover:bg-gold/10" : "bg-white text-navy hover:bg-cream active:scale-[0.99]"
-                            }`}
-                          >
-                            <span>
-                              {s.label && <span className={`mr-2 text-xs ${here ? "text-white/70" : "text-navy/50"}`}>{s.label}</span>}
-                              {s.name ?? "Open. Tap to fill in"}
-                              {s.status === "sub_requested" && s.name && <span className="ml-2 text-sm">(needs a sub. Tap to cover)</span>}
-                            </span>
-                            <span className="text-sm">{here ? "✓ Here" : open ? "" : "Tap to check in"}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+        </div>
+      </section>
 
       {confirm && (
         <Modal onClose={() => setConfirm(null)}>
           <div className="text-center">
             <div className="text-sm uppercase tracking-wide text-navy/60">{confirm.ministry}</div>
             <div className="my-3 font-serif text-4xl text-navy">{confirm.slot.name}</div>
-            <p className="mb-6 text-navy/70">Check in for {mass ? fmtTime(mass.time) : "this Mass"}?</p>
+            <p className="mb-6 text-xl text-navy/70">Check in for the {fmtTime(mass.time)} Mass?</p>
             <div className="flex gap-3">
-              <button onClick={() => setConfirm(null)} className="flex-1 rounded-xl border border-line py-4 text-xl text-navy">
+              <button onClick={() => setConfirm(null)} className="flex-1 rounded-xl border-2 border-navy/30 py-5 text-2xl text-navy">
                 Not me
               </button>
-              <button onClick={() => checkIn(confirm.slot)} className="flex-1 rounded-xl bg-navy py-4 text-xl text-white">
+              <button onClick={() => checkIn(confirm.slot)} className="flex-1 rounded-xl bg-navy py-5 text-2xl font-semibold text-white">
                 Yes, I&apos;m here
               </button>
             </div>
@@ -302,7 +321,7 @@ export function KioskBoard({ kioskName, parish }: { kioskName: string; parish: s
           ) : (
             <div className="grid max-h-[50vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
               {members.map((m) => (
-                <button key={m.id} onClick={() => doFill(m.id, m.name)} className="rounded-lg bg-cream px-3 py-3 text-left text-navy hover:bg-gold/30">
+                <button key={m.id} onClick={() => doFill(m.id, m.name)} className="min-h-14 rounded-lg bg-cream px-3 py-3 text-left text-lg text-navy hover:bg-gold/30">
                   {m.name}
                 </button>
               ))}
@@ -316,10 +335,10 @@ export function KioskBoard({ kioskName, parish }: { kioskName: string; parish: s
 
       {toast && (
         <div className="fixed inset-x-0 bottom-0 flex justify-center p-4">
-          <div className="flex items-center gap-4 rounded-full bg-white px-6 py-3 text-lg text-navy shadow-lg">
+          <div className="flex items-center gap-5 rounded-full bg-white px-7 py-4 text-xl text-navy shadow-lg">
             {toast.text}
             {toast.undo && (
-              <button onClick={() => undo(toast.undo!)} className="text-sm text-rust underline">
+              <button onClick={() => undo(toast.undo!)} className="min-h-11 px-2 text-lg font-semibold text-rust underline">
                 Undo
               </button>
             )}

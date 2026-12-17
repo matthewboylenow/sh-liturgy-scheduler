@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { getLiturgies, coverage } from "@/lib/schedule";
-import { addDaysLocal, fmtDate, fmtTime, todayLocal } from "@/lib/time";
+import { addDaysLocal, fmtDate, fmtDateLong, fmtTime, todayLocal } from "@/lib/time";
+import { getSettings } from "@/lib/settings";
 import { PageTitle, StatusPill } from "@/components/shell";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/ui";
@@ -18,18 +19,24 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const to = sp.to ?? addDaysLocal(from, 42);
   const statuses = sp.status ? [sp.status as "draft" | "published" | "cancelled"] : undefined;
   const list = await getLiturgies({ from, to, statuses });
+  const { signup } = await getSettings();
   const self = `/admin/schedule?from=${from}&to=${to}${sp.status ? `&status=${sp.status}` : ""}`;
 
   return (
     <>
       <PageTitle
         title="Schedule"
-        subtitle="Volunteers see published Masses only."
+        subtitle={`Volunteers see published Masses only. ${signup.through ? `Sign-up is open through ${fmtDateLong(signup.through)}.` : "Every published Mass is open for sign-up."}`}
         actions={
           <>
             <Link href={`/admin/schedule/print?from=${from}&to=${to}`} className="btn-ghost">
               Print
             </Link>
+            {admin && (
+              <Link href="/admin/settings" className="btn-ghost">
+                Sign-up window
+              </Link>
+            )}
             {admin && (
               <Link href="/admin/schedule/presiders" className="btn-ghost">
                 Presider schedule

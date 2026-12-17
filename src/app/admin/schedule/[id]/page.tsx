@@ -9,7 +9,8 @@ import { fmtDateLong, fmtTime, fmtInstant } from "@/lib/time";
 import { PageTitle, MinistryPill, StatusPill } from "@/components/shell";
 import { Flash } from "@/components/flash";
 import { SubmitButton, ConfirmButton } from "@/components/ui";
-import { addPosition, assignPerson, deleteLiturgy, removePosition, staffAssignmentAction, updateLiturgy } from "@/app/admin/actions";
+import { addPosition, assignPerson, deleteLiturgy, removeFromWaitlist, removePosition, staffAssignmentAction, updateLiturgy } from "@/app/admin/actions";
+import { waitlistFor } from "@/lib/waitlist";
 import { formatPhone } from "@/lib/phone";
 import { awayOn } from "@/lib/blackouts";
 
@@ -32,6 +33,7 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
   );
   const awaySet = await awayOn([...memberLists.values()].flat().map((m) => m.id), l.date);
   const self = `/admin/schedule/${id}`;
+  const waiting = await waitlistFor(id);
   const c = coverage(l);
   const past = l.startsAt < new Date();
 
@@ -148,6 +150,34 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
                     );
                   })}
                 </ul>
+                {waiting.some((w) => w.ministryId === g.ministry.id) && (
+                  <div className="border-t border-line bg-sand/40 px-4 py-2 text-sm">
+                    <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Waitlist</div>
+                    <ol className="space-y-1">
+                      {waiting
+                        .filter((w) => w.ministryId === g.ministry.id)
+                        .map((w, i) => (
+                          <li key={w.id} className="flex items-center justify-between gap-2">
+                            <span>
+                              {i + 1}.{" "}
+                              <Link href={`/admin/people/${w.userId}`} className="font-medium hover:underline">
+                                {w.user.firstName} {w.user.lastName}
+                              </Link>
+                              {w.role && <span className="ml-2 text-xs text-muted">{w.role}</span>}
+                              <span className="ml-2 text-xs text-muted">since {fmtInstant(w.createdAt, "MMM d, h:mm a")}</span>
+                            </span>
+                            {can && (
+                              <form action={removeFromWaitlist}>
+                                <input type="hidden" name="id" value={w.id} />
+                                <input type="hidden" name="return" value={self} />
+                                <button className="btn-ghost px-2 py-1 text-xs">Remove</button>
+                              </form>
+                            )}
+                          </li>
+                        ))}
+                    </ol>
+                  </div>
+                )}
               </div>
             );
           })}

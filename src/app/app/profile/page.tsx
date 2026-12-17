@@ -139,7 +139,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             <p className="text-base text-muted">Your Masses in your phone or computer calendar. Subscribe once and it stays current.</p>
             <div className="flex flex-wrap gap-2">
               <a href={webcal} className="btn-primary">Subscribe</a>
-              <a href={`${feedUrl}?download=1`} className="btn-ghost">Download .ics</a>
+              <a href={`${feedUrl}?download=1`} className="btn-ghost">Download calendar file</a>
             </div>
             <details className="text-sm text-muted">
               <summary className="cursor-pointer">Subscribe by hand</summary>

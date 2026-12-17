@@ -6,6 +6,7 @@ import { env } from "./env";
 import { fmtDateLong, fmtTime, fmtDate, addDaysLocal, todayLocal } from "./time";
 import { getLiturgies, liveAssignment } from "./schedule";
 import { awayOn } from "./blackouts";
+import { getSettings, signupOpen } from "./settings";
 
 /** Tell everyone else in a ministry that a specific slot just opened. */
 export async function notifyMinistryOpenSlot(ministryId: string, liturgy: { id: string; date: string; time: string }, excludeUserId?: string) {
@@ -28,6 +29,39 @@ export async function notifyMinistryOpenSlot(ministryId: string, liturgy: { id: 
           return sendEmail(u.email, `Open ${m?.shortName ?? ""} slot: ${when}`, emailShell("A slot opened", `<p>${text}</p>`), { userId: u.id, kind: "open_slot" }, text);
       }),
   );
+}
+
+/** Tell every active volunteer that more Masses are open for sign-up. Text when they take texts, otherwise email. */
+export async function announceSignupOpen(through: string | null) {
+  const rows = await db
+    .selectDistinct({ u: users })
+    .from(ministryMembers)
+    .innerJoin(users, eq(users.id, ministryMembers.userId))
+    .innerJoin(ministries, eq(ministries.id, ministryMembers.ministryId))
+    .where(and(eq(users.status, "active"), eq(ministries.active, true)));
+  const url = `${env.appUrl()}/app/schedule`;
+  const what = through ? `Sign-up is open through ${fmtDateLong(through)}` : "More Masses are open for sign-up";
+  const text = `${env.parishName()} Liturgy: ${what}. Pick your Masses: ${url}`;
+  let people = 0;
+  // Ten at a time, so a few hundred people fit inside one request.
+  for (let i = 0; i < rows.length; i += 10) {
+    const results = await Promise.all(
+      rows.slice(i, i + 10).map(async ({ u }) => {
+        if (u.notifySms && u.phone) return sendSms(u.phone, text, { userId: u.id, kind: "signup_open" });
+        if (u.notifyEmail && u.email)
+          return sendEmail(
+            u.email,
+            through ? `Sign-up is open through ${fmtDate(through)}` : "More Masses are open for sign-up",
+            emailShell(what, `<p>Hi ${u.firstName}, ${through ? `you can now sign up to serve at Masses through ${fmtDateLong(through)}` : "more Masses are open for sign-up"}.</p><p><a href="${url}" style="display:inline-block;background:#CD5334;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Pick your Masses</a></p>`),
+            { userId: u.id, kind: "signup_open" },
+            text,
+          );
+        return { ok: false };
+      }),
+    );
+    people += results.filter((r) => r.ok).length;
+  }
+  return { people };
 }
 
 /** Reminders for Masses roughly two days out. Idempotent via reminderSentAt. */
@@ -85,7 +119,8 @@ export async function sendReminders(windowStartHours = 36, windowEndHours = 60) 
 /** Daily digest of open slots in the next N days, one message per person per day. */
 export async function sendOpenSlotDigests(daysAhead = 10) {
   const from = todayLocal();
-  const list = await getLiturgies({ from: addDaysLocal(from, 1), to: addDaysLocal(from, daysAhead), statuses: ["published"] });
+  const settings = await getSettings();
+  const list = (await getLiturgies({ from: addDaysLocal(from, 1), to: addDaysLocal(from, daysAhead), statuses: ["published"] })).filter((l) => signupOpen(settings, l.date));
   // ministryId -> list of open slot descriptions
   const openByMinistry = new Map<string, { liturgyId: string; date: string; text: string }[]>();
   for (const l of list) {
@@ -153,7 +188,6 @@ export async function sendOpenSlotDigests(daysAhead = 10) {
  * Sent at most once per Mass per recipient; the notification_log kind carries the Mass id.
  */
 export async function sendNoShowAlerts(now = new Date(), windowMinutes = 15) {
-  const { getSettings } = await import("./settings");
   const s = (await getSettings()).noShow;
   if (!s.enabled || (!s.sms && !s.email)) return { masses: 0, sent: 0, skipped: "disabled" as const };
   const offsetMs = (s.when === "before" ? -1 : 1) * s.offsetMinutes * 60_000;

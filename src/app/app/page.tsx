@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { ministries } from "@/db/schema";
 import { inArray } from "drizzle-orm";
 import { format, parseISO } from "date-fns";
+import { getSettings, signupOpen } from "@/lib/settings";
 
 export default async function AppHome({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -20,7 +21,8 @@ export default async function AppHome({ searchParams }: { searchParams: Promise<
 
   // Open seats in my ministries in the next 6 weeks
   let open = 0;
-  for (const l of upcoming) for (const p of l.positions) if (user.ministryIds.includes(p.ministryId) && !liveAssignment(p)) open++;
+  const settings = await getSettings();
+  for (const l of upcoming.filter((l) => signupOpen(settings, l.date))) for (const p of l.positions) if (user.ministryIds.includes(p.ministryId) && !liveAssignment(p)) open++;
   const next = mine[0];
 
   return (

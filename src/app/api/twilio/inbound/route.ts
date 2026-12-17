@@ -4,7 +4,7 @@ import { and, eq, gte, ne, asc } from "drizzle-orm";
 import { db } from "@/db";
 import { users, assignments, positions, liturgies, auditLog } from "@/db/schema";
 import { env } from "@/lib/env";
-import { notifyMinistryOpenSlot } from "@/lib/alerts";
+import { seatOpened } from "@/lib/waitlist";
 import { fmtDate, fmtTime } from "@/lib/time";
 
 /**
@@ -65,7 +65,8 @@ export async function POST(req: NextRequest) {
   }
   await db.update(assignments).set({ status: "sub_requested", updatedAt: new Date() }).where(eq(assignments.id, r.a.id));
   await db.insert(auditLog).values({ actorId: user.id, action: "assignment.request_sub.sms", subjectId: r.a.id });
-  await notifyMinistryOpenSlot(r.p.ministryId, r.l, user.id);
+  const covered = await seatOpened(r.p.id, { excludeUserId: user.id });
+  if (covered) return twiml(`Got it. ${covered.user.firstName} ${covered.user.lastName} was on the waitlist and has your seat for ${when}.`);
   return twiml(`Got it. ${when} is marked as needing a sub and your ministry has been told.`);
 }
 
