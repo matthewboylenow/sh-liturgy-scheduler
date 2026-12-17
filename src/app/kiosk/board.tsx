@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { KioskMass } from "@/lib/kiosk";
 
-type Today = { date: string; masses: KioskMass[]; fillIn: boolean; now: string; kiosk: { name: string } };
+type Today = { date: string; masses: KioskMass[]; fillIn: boolean; pinRequired: boolean; now: string; kiosk: { name: string } };
+/** What the staff PIN is being asked for. The PIN is held only until that one action finishes. */
+type PinAsk = { kind: "undo"; assignmentId: string } | { kind: "fill"; slot: Slot; ministryId: string; ministry: string };
 type Slot = KioskMass["ministries"][number]["slots"][number];
 type Queued = { assignmentId: string; at: string; name: string };
 
@@ -40,6 +42,10 @@ export function KioskBoard({ parish }: { parish: string }) {
   const [fill, setFill] = useState<{ slot: Slot; ministryId: string; ministry: string } | null>(null);
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [toast, setToast] = useState<{ text: string; undo?: string } | null>(null);
+  const [pinAsk, setPinAsk] = useState<PinAsk | null>(null);
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [fillPin, setFillPin] = useState<string | null>(null); // the PIN that opened the roster, sent again with the fill itself
   const [clock, setClock] = useState(new Date());
   const [queued, setQueued] = useState<Queued[]>([]);
 
@@ -110,15 +116,18 @@ export function KioskBoard({ parish }: { parish: string }) {
     const t = setTimeout(() => {
       setConfirm(null);
       setFill(null);
+      setPinAsk(null);
+      setPin("");
+      setFillPin(null);
     }, 0);
     return () => clearTimeout(t);
   }, [massId]);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || pinAsk) return; // an Undo waiting on the PIN pad keeps its toast
     const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toast, pinAsk]);
 
   async function checkIn(slot: Slot) {
     if (!slot.assignmentId) return;
@@ -136,38 +145,60 @@ export function KioskBoard({ parish }: { parish: string }) {
     }
     load();
   }
-  async function undo(assignmentId: string) {
+  /** Returns null when it worked, otherwise the message to show (on the PIN pad when a PIN was sent). */
+  async function undo(assignmentId: string, withPin?: string): Promise<string | null> {
+    try {
+      const r = await fetch("/api/kiosk/checkin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ assignmentId, undo: true, pin: withPin }) });
+      if (!r.ok) return (await r.json().catch(() => ({}))).error ?? "That did not go through.";
+    } catch {
+      return "No connection. Undo from the admin Mass page later.";
+    }
     setToast(null);
-    try {
-      await fetch("/api/kiosk/checkin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ assignmentId, undo: true }) });
-    } catch {
-      setToast({ text: "No connection. Undo from the admin Mass page later." });
-    }
     load();
+    return null;
   }
-  async function openFill(slot: Slot, ministryId: string, ministry: string) {
-    setFill({ slot, ministryId, ministry });
-    setMembers([]);
+  async function openFill(slot: Slot, ministryId: string, ministry: string, withPin?: string): Promise<string | null> {
     try {
-      const r = await fetch(`/api/kiosk/fill?ministryId=${ministryId}`);
-      if (r.ok) setMembers((await r.json()).members);
-      else throw new Error();
+      const r = await fetch(`/api/kiosk/fill?ministryId=${ministryId}`, withPin ? { headers: { "x-kiosk-pin": withPin } } : undefined);
+      if (!r.ok) return (await r.json().catch(() => ({}))).error ?? "Could not load the roster.";
+      setMembers((await r.json()).members);
     } catch {
-      setFill(null);
-      setToast({ text: "No connection. Fill-ins need the roster, so try again in a minute." });
+      return "No connection. Fill-ins need the roster, so try again in a minute.";
     }
+    setFillPin(withPin ?? null);
+    setFill({ slot, ministryId, ministry });
+    return null;
   }
   async function doFill(userId: string, name: string) {
     if (!fill) return;
     setFill(null);
     try {
-      const r = await fetch("/api/kiosk/fill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ positionId: fill.slot.positionId, userId }) });
+      const r = await fetch("/api/kiosk/fill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ positionId: fill.slot.positionId, userId, pin: fillPin ?? undefined }) });
       if (r.ok) setToast({ text: `${name} checked in as a fill-in.` });
       else setToast({ text: (await r.json().catch(() => ({}))).error ?? "Could not fill that slot." });
     } catch {
       setToast({ text: "No connection. Try the fill-in again in a minute." });
     }
+    setFillPin(null);
     load();
+  }
+  /** Undo and fill-ins go through here: straight on when no PIN is set, otherwise the PIN pad first. */
+  async function staffAction(ask: PinAsk) {
+    if (data?.pinRequired) {
+      setPin("");
+      setPinError(null);
+      setPinAsk(ask);
+      return;
+    }
+    const err = ask.kind === "undo" ? await undo(ask.assignmentId) : await openFill(ask.slot, ask.ministryId, ask.ministry);
+    if (err) setToast({ text: err });
+  }
+  async function submitPin() {
+    if (!pinAsk || pin.length < 4) return;
+    const err = pinAsk.kind === "undo" ? await undo(pinAsk.assignmentId, pin) : await openFill(pinAsk.slot, pinAsk.ministryId, pinAsk.ministry, pin);
+    setPin("");
+    if (err) setPinError(err);
+    else setPinAsk(null);
   }
   const queuedIds = useMemo(() => new Set(queued.map((q) => q.assignmentId)), [queued]);
 
@@ -282,7 +313,7 @@ export function KioskBoard({ parish }: { parish: string }) {
                         <button
                           key={role}
                           disabled={!data?.fillIn}
-                          onClick={() => openFill(seats[0], g.id, role ? `${g.shortName} · ${role}` : g.shortName)}
+                          onClick={() => staffAction({ kind: "fill", slot: seats[0], ministryId: g.id, ministry: role ? `${g.shortName} · ${role}` : g.shortName })}
                           className="flex min-h-14 items-center justify-between gap-3 rounded-lg border-2 border-dashed border-gold/50 px-4 py-2 text-left text-lg text-gold enabled:hover:bg-gold/10"
                         >
                           <span>
@@ -341,12 +372,46 @@ export function KioskBoard({ parish }: { parish: string }) {
         </Modal>
       )}
 
+      {pinAsk && (
+        <Modal onClose={() => setPinAsk(null)}>
+          <div className="text-center">
+            <div className="text-sm uppercase tracking-wide text-navy/60">{pinAsk.kind === "undo" ? "Undo a check-in" : `Fill in · ${pinAsk.ministry}`}</div>
+            <div className="mt-1 font-serif text-3xl text-navy">Staff PIN</div>
+            <div className="mx-auto mt-4 flex h-14 w-56 items-center justify-center rounded-xl border-2 border-navy/20 text-4xl tracking-[0.4em] text-navy" aria-label={`${pin.length} digits entered`}>
+              {"•".repeat(pin.length)}
+            </div>
+            <p className="mt-2 min-h-7 text-lg text-red-700" role="alert">
+              {pinError}
+            </p>
+          </div>
+          <div className="mx-auto mt-2 grid max-w-xs grid-cols-3 gap-2">
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+              <button key={d} onClick={() => { setPinError(null); setPin((p) => (p.length < 8 ? p + d : p)); }} className="min-h-16 rounded-xl bg-cream text-3xl text-navy active:bg-sand">
+                {d}
+              </button>
+            ))}
+            <button onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-16 rounded-xl border border-line text-lg text-navy">
+              Delete
+            </button>
+            <button onClick={() => { setPinError(null); setPin((p) => (p.length < 8 ? p + "0" : p)); }} className="min-h-16 rounded-xl bg-cream text-3xl text-navy active:bg-sand">
+              0
+            </button>
+            <button onClick={submitPin} disabled={pin.length < 4} className="min-h-16 rounded-xl bg-navy text-xl font-semibold text-white disabled:opacity-40">
+              OK
+            </button>
+          </div>
+          <button onClick={() => setPinAsk(null)} className="mt-4 w-full rounded-xl border border-line py-3 text-lg text-navy">
+            Cancel
+          </button>
+        </Modal>
+      )}
+
       {toast && (
         <div className="fixed inset-x-0 bottom-0 flex justify-center p-4">
           <div className="flex items-center gap-5 rounded-full bg-white px-7 py-4 text-xl text-navy shadow-lg">
             {toast.text}
             {toast.undo && (
-              <button onClick={() => undo(toast.undo!)} className="min-h-11 px-2 text-lg font-semibold text-rust underline">
+              <button onClick={() => staffAction({ kind: "undo", assignmentId: toast.undo! })} className="min-h-11 px-2 text-lg font-semibold text-rust underline">
                 Undo
               </button>
             )}

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { assignments, positions, auditLog } from "@/db/schema";
-import { getKiosk, checkInOpen, kioskToday } from "@/lib/kiosk";
+import { getKiosk, checkInOpen, kioskToday, checkKioskPin } from "@/lib/kiosk";
 import { getMinistryMembers } from "@/lib/schedule";
 
 /** GET ?ministryId= -> members list for the fill-in picker */
@@ -16,6 +16,8 @@ export async function GET(req: NextRequest) {
   const now = Date.now();
   if (!today.fillIn || !today.masses.some((m) => new Date(m.opensAt).getTime() <= now && now < new Date(m.closesAt).getTime()))
     return NextResponse.json({ error: "Check-in is closed." }, { status: 403 });
+  const pinOk = await checkKioskPin(k.id, req.headers.get("x-kiosk-pin"));
+  if (!pinOk.ok) return NextResponse.json({ error: pinOk.error, pin: true }, { status: pinOk.status });
   const members = await getMinistryMembers(ministryId);
   return NextResponse.json({
     members: members.filter((m) => m.status !== "inactive").map((m) => ({ id: m.id, name: `${m.firstName} ${m.lastName}` })),
@@ -26,7 +28,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const k = await getKiosk();
   if (!k) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const { positionId, userId } = (await req.json()) as { positionId?: string; userId?: string };
+  const { positionId, userId, pin } = (await req.json()) as { positionId?: string; userId?: string; pin?: string };
   if (!positionId || !userId) return NextResponse.json({ error: "positionId and userId required" }, { status: 400 });
 
   const p = await db.query.positions.findFirst({ where: eq(positions.id, positionId), with: { assignments: true } });
@@ -34,6 +36,8 @@ export async function POST(req: NextRequest) {
   const open = await checkInOpen(p.liturgyId);
   if (!open.ok) return NextResponse.json({ error: open.error }, { status: 400 });
   if (!open.fillIn) return NextResponse.json({ error: "Fill-ins are turned off on this screen." }, { status: 403 });
+  const pinOk = await checkKioskPin(k.id, pin);
+  if (!pinOk.ok) return NextResponse.json({ error: pinOk.error, pin: true }, { status: pinOk.status });
 
   const live = p.assignments.find((a) => a.status !== "declined");
   if (live && live.status !== "sub_requested") return NextResponse.json({ error: "That slot is already filled." }, { status: 409 });

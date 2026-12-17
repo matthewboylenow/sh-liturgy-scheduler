@@ -61,9 +61,23 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <input type="checkbox" name="fillIn" defaultChecked={kiosk.fillIn} className="mt-0.5" />
           <span>
             Fill-ins at the screen
-            <span className="block text-xs text-muted">Tapping an open seat lists the ministry roster so a walk-in can take it. Turn this off if the screen sits where anyone can reach it.</span>
+            <span className="block text-xs text-muted">Tapping an open seat lists the ministry roster so a walk-in can take it.</span>
           </span>
         </label>
+        <div>
+          <label className="label" htmlFor="pin">
+            Staff PIN {kiosk.pinHash ? <span className="pill bg-green-100 text-green-800">set</span> : <span className="pill bg-gray-100 text-gray-700">none</span>}
+          </label>
+          <input id="pin" name="pin" inputMode="numeric" pattern="[0-9]{4,8}" autoComplete="off" className="input w-40!" aria-describedby="pin-help" />
+          <p id="pin-help" className="mt-1 text-xs text-muted">
+            4 to 8 digits. With a PIN, Undo and fill-ins at the screen ask for it; checking in never does. {kiosk.pinHash ? "Leave empty to keep the current PIN." : "Without one, anyone at the screen can use them."} Five wrong tries lock PIN actions on that screen for ten minutes.
+          </p>
+          {kiosk.pinHash && (
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" name="removePin" /> Remove the PIN
+            </label>
+          )}
+        </div>
         <SubmitButton>Save</SubmitButton>
       </form>
 

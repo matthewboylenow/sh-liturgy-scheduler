@@ -43,7 +43,7 @@ src/lib/presiders.ts    presider schedule PDF -> Claude (structured output) -> r
 src/lib/time.ts         everything timezone. Dates are YYYY-MM-DD local strings, times "HH:mm", startsAt is UTC computed with America/New_York.
 src/app/(auth)/         login, verify, invite pages + actions.ts
 src/app/app/            volunteer portal + actions.ts
-src/app/admin/          staff area + actions.ts (one big file, grouped by section)
+src/app/admin/          staff area + actions.ts (one big file, grouped by section). Nav is Overview, Schedule, People, Reports, Setup; Mass times, Ministries, Settings, Kiosks and Log hang off the Setup page.
 src/app/kiosk/          board.tsx is the only client component of size
 src/app/api/            microsoft oauth, kiosk json api, cron routes, twilio inbound webhook
 src/components/         shell (header/nav/pills), liturgy-card (the sign-up card), ui (SubmitButton, Alert, ConfirmButton), login-form, flash
@@ -63,7 +63,7 @@ vercel.json             two crons
 - Staff (admin, coordinator) get an OTP after password unless the device carries a valid `sh_trust` cookie ("Remember this device", 30 days, signed JWT). No other bypass.
 - `users.isSuperAdmin` is the only way to grant or remove the admin role or edit another admin; it is set by hand in the database, never from the UI. Admins can sign in as volunteers and leads (People -> "Sign in as"); the admin's own session is parked in `sh_admin_session` and every start/stop is in the audit log.
 - Ministry "leads" are `ministry_members.isCoordinator`; the role enum still says `coordinator`.
-- Kiosk routes authenticate with the `sh_kiosk` cookie only and are limited to today's published Masses, and writes only inside the check-in window (Settings: opens 30 minutes before, closes 3 after). The screen shows one Mass, and nothing but a clock outside the window. Do not widen that.
+- Kiosk routes authenticate with the `sh_kiosk` cookie only and are limited to today's published Masses, and writes only inside the check-in window (Settings: opens 30 minutes before, closes 3 after). The screen shows one Mass, and nothing but a clock outside the window. Do not widen that. Undo and fill-ins at the screen ask for the staff PIN when one is set (Settings; bcrypt hash in `app_settings`, checked by `checkKioskPin`, five wrong tries lock PIN actions on that kiosk for ten minutes). Checking in never asks for it.
 - A freed seat goes through `seatOpened`: the first eligible person on the waitlist gets it and is told, unless the Mass is under 24 hours away, in which case the ministry gets the open-slot text. Volunteer sign-up and waitlist joins respect `signupOpen`; staff assignment does not.
 
 ## Verification standard

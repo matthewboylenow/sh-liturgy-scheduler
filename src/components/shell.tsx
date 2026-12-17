@@ -12,7 +12,7 @@ export function Shell({
   children,
 }: {
   user: SessionUser;
-  nav: { href: string; label: string; icon?: IconName }[];
+  nav: { href: string; label: string; icon?: IconName; also?: string[] }[];
   area: "volunteer" | "admin";
   children: React.ReactNode;
 }) {

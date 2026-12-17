@@ -57,7 +57,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
       <Flash sp={sp} />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <form className="mb-3 flex flex-wrap gap-2" method="get">
             <input name="q" defaultValue={q} className="input max-w-xs" placeholder="Search" aria-label="Search by name, phone, or email" />
             <select name="ministry" defaultValue={filterMin ?? ""} className="input max-w-[14rem]">
@@ -90,7 +90,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                 {list.map((p) => (
                   <tr key={p.id}>
                     <td>
-                      <Link href={`/admin/people/${p.id}`} className="font-medium hover:underline">
+                      <Link href={`/admin/people/${p.id}`} className="text-base font-medium text-navy underline decoration-navy/30 underline-offset-2 hover:decoration-navy">
                         {p.lastName}, {p.firstName}
                       </Link>
                       {p.role !== "volunteer" && <span className="ml-2 pill bg-rust/10 text-rust">{p.isSuperAdmin ? "super admin" : p.role === "coordinator" ? "lead" : p.role}</span>}

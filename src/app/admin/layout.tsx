@@ -10,12 +10,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/people", label: "People" },
     ...(admin
       ? [
-          { href: "/admin/ministries", label: "Ministries" },
-          { href: "/admin/mass-times", label: "Mass times" },
-          { href: "/admin/kiosks", label: "Kiosks" },
           { href: "/admin/reports", label: "Reports" },
-          { href: "/admin/log", label: "Log" },
-          { href: "/admin/settings", label: "Settings" },
+          // Everything set once and rarely touched lives behind one tab.
+          { href: "/admin/setup", label: "Setup", also: ["/admin/mass-times", "/admin/ministries", "/admin/kiosks", "/admin/settings", "/admin/log"] },
         ]
       : []),
   ];
