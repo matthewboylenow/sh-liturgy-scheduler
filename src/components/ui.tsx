@@ -34,15 +34,22 @@ export function ConfirmButton({
   children,
   message,
   className = "btn-danger",
+  name,
+  value,
 }: {
   children: ReactNode;
   message: string;
   className?: string;
+  /** Sent with the form when this button submits it, like any named submit button. */
+  name?: string;
+  value?: string;
 }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
+      name={name}
+      value={value}
       className={className}
       disabled={pending}
       onClick={(e) => {

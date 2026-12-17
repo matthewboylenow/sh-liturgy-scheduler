@@ -146,8 +146,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                 <button name="status" value="draft" className="btn-ghost">
                   Hide
                 </button>
-                <ConfirmButton message="Cancel the checked Masses? Volunteers stop seeing them.">
-                  <span>Cancel Mass</span>
+                <ConfirmButton name="status" value="cancelled" message="Cancel the checked Masses? Volunteers stop seeing them.">
+                  Cancel Mass
                 </ConfirmButton>
                 <span className="basis-full text-xs text-muted">Publish shows a Mass to volunteers. Hide puts it back to draft.</span>
               </div>
