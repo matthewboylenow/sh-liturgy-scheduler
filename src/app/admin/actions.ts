@@ -24,7 +24,7 @@ import { datesForWeekday, localToUtc, DAY_NAMES, fmtTime, fmtDateLong } from "@/
 import { claimPosition, changeAssignment, createLiturgyFromMassTime, syncUpcomingToPattern, ScheduleError } from "@/lib/schedule";
 import { parsePresiderPdf, applyPresiderImport } from "@/lib/presiders";
 import { presiderImports, blackouts } from "@/db/schema";
-import { saveSettings } from "@/lib/settings";
+import { getSettings, saveSettings } from "@/lib/settings";
 import { fillFromWaitlist, leaveWaitlist, seatOpened } from "@/lib/waitlist";
 import { announceSignupOpen } from "@/lib/alerts";
 
@@ -754,8 +754,13 @@ export async function saveKioskSettings(formData: FormData) {
     const n = Number(str(formData, k));
     return Number.isFinite(n) && str(formData, k) !== "" ? Math.max(0, Math.min(max, Math.round(n))) : fallback;
   };
-  const kiosk = { opensBefore: Math.max(1, num("opensBefore", 240, 30)), closesAfter: num("closesAfter", 120, 3), fillIn: formData.get("fillIn") === "on" };
+  const current = (await getSettings()).kiosk;
+  const pin = str(formData, "pin");
+  if (pin && !/^\d{4,8}$/.test(pin)) fail("/admin/settings", "The PIN is 4 to 8 digits.");
+  // An empty box keeps the PIN as it is; the checkbox takes it away.
+  const pinHash = formData.get("removePin") === "on" ? null : pin ? await hashPassword(pin) : current.pinHash;
+  const kiosk = { opensBefore: Math.max(1, num("opensBefore", 240, 30)), closesAfter: num("closesAfter", 120, 3), fillIn: formData.get("fillIn") === "on", pinHash };
   await saveSettings({ kiosk });
-  await db.insert(auditLog).values({ actorId: actor.id, action: "settings.kiosk", detail: JSON.stringify(kiosk) });
+  await db.insert(auditLog).values({ actorId: actor.id, action: "settings.kiosk", detail: JSON.stringify({ ...kiosk, pinHash: undefined, pin: pinHash ? "set" : "none" }) });
   ok("/admin/settings");
 }

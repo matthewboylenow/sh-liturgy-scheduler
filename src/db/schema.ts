@@ -295,12 +295,13 @@ export type NoShowSettings = {
 // Volunteers can sign up for published Masses dated on or before `through`. null = every published Mass.
 export type SignupSettings = { through: string | null };
 // The check-in screen shows a Mass only from `opensBefore` minutes before it starts until `closesAfter` minutes after.
-export type KioskSettings = { opensBefore: number; closesAfter: number; fillIn: boolean };
+// `pinHash` is a bcrypt hash of the staff PIN. When set, Undo and fill-ins at the screen ask for it.
+export type KioskSettings = { opensBefore: number; closesAfter: number; fillIn: boolean; pinHash: string | null };
 export type AppSettings = { noShow: NoShowSettings; signup: SignupSettings; kiosk: KioskSettings };
 export const DEFAULT_SETTINGS: AppSettings = {
   noShow: { enabled: false, sms: true, email: false, when: "before", offsetMinutes: 10 },
   signup: { through: null },
-  kiosk: { opensBefore: 30, closesAfter: 3, fillIn: true },
+  kiosk: { opensBefore: 30, closesAfter: 3, fillIn: true, pinHash: null },
 };
 
 // One row. Edited on Admin -> Settings.

@@ -5,7 +5,8 @@ import { addDaysLocal, fmtDate, fmtDateLong, fmtTime, todayLocal } from "@/lib/t
 import { getSettings } from "@/lib/settings";
 import { PageTitle, StatusPill } from "@/components/shell";
 import { Flash } from "@/components/flash";
-import { SubmitButton } from "@/components/ui";
+import { SubmitButton, ConfirmButton } from "@/components/ui";
+import { CheckAll } from "@/components/check-all";
 import { createOneLiturgy, generateLiturgies, setLiturgyStatus } from "@/app/admin/actions";
 
 export const metadata = { title: "Schedule" };
@@ -48,7 +49,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       <Flash sp={sp} />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <form method="get" className="mb-3 flex flex-wrap items-end gap-2">
             <div>
               <label className="label">From</label>
@@ -75,10 +76,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             <table className="table">
               <thead>
                 <tr>
-                  {admin && <th></th>}
+                  {admin && (
+                    <th className="w-10">
+                      <CheckAll name="ids" />
+                    </th>
+                  )}
                   <th>Mass</th>
-                  <th>Coverage</th>
-                  <th>Status</th>
+                  <th>Filled</th>
+                  <th className="hidden sm:table-cell">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -88,13 +93,18 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                     <tr key={l.id} className={l.status === "cancelled" ? "opacity-50" : ""}>
                       {admin && (
                         <td>
-                          <input type="checkbox" name="ids" value={l.id} />
+                          <input type="checkbox" name="ids" value={l.id} className="h-5 w-5" aria-label={`Select ${fmtDate(l.date)} ${fmtTime(l.time)}`} />
                         </td>
                       )}
                       <td>
-                        <Link href={`/admin/schedule/${l.id}`} className="whitespace-nowrap font-medium hover:underline">
+                        <Link href={`/admin/schedule/${l.id}`} className="whitespace-nowrap text-base font-medium text-navy underline decoration-navy/30 underline-offset-2 hover:decoration-navy">
                           {fmtDate(l.date)} · {fmtTime(l.time)}
                         </Link>
+                        {l.status !== "published" && (
+                          <div className="mt-1 sm:hidden">
+                            <StatusPill status={l.status} />
+                          </div>
+                        )}
                         {(l.title || l.location !== "Church") && (
                           <div className="text-xs text-muted">
                             {[l.title, l.location !== "Church" ? l.location : null].filter(Boolean).join(" · ")}
@@ -103,16 +113,16 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                       </td>
                       <td>
                         <div className="flex items-center gap-2">
-                          <div className="h-2 w-28 overflow-hidden rounded bg-line">
+                          <div className="hidden h-2 w-28 overflow-hidden rounded bg-line sm:block">
                             <div className={`h-full ${c.open === 0 ? "bg-green-600" : "bg-rust"}`} style={{ width: `${c.total ? (c.filled / c.total) * 100 : 0}%` }} />
                           </div>
-                          <span className="text-xs text-muted">
-                            {c.filled}/{c.total}
+                          <span className="whitespace-nowrap text-sm text-muted">
+                            {c.filled} of {c.total}
                             {c.subs ? ` · ${c.subs} sub` : ""}
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td className="hidden sm:table-cell">
                         <StatusPill status={l.status} />
                       </td>
                     </tr>
@@ -129,16 +139,17 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </table>
             {admin && list.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 border-t border-line p-3 text-sm">
-                <span className="text-muted">With selected:</span>
-                <button name="status" value="published" className="btn-primary px-3 py-1 text-xs">
+                <span className="text-muted">Checked Masses:</span>
+                <button name="status" value="published" className="btn-primary">
                   Publish
                 </button>
-                <button name="status" value="draft" className="btn-ghost px-3 py-1 text-xs">
-                  Back to draft
+                <button name="status" value="draft" className="btn-ghost">
+                  Hide
                 </button>
-                <button name="status" value="cancelled" className="btn-danger px-3 py-1 text-xs">
-                  Cancel
-                </button>
+                <ConfirmButton message="Cancel the checked Masses? Volunteers stop seeing them.">
+                  <span>Cancel Mass</span>
+                </ConfirmButton>
+                <span className="basis-full text-xs text-muted">Publish shows a Mass to volunteers. Hide puts it back to draft.</span>
               </div>
             )}
           </form>
@@ -147,8 +158,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {admin && (
           <div className="space-y-4">
             <form action={generateLiturgies} className="card space-y-3 p-4">
-              <h2 className="text-lg">Generate from the weekly pattern</h2>
-              <p className="text-xs text-muted">One Mass per active Mass time per date. Dates that already have that Mass are skipped.</p>
+              <h2 className="text-lg">Add upcoming Masses</h2>
+              <p className="text-sm text-muted">Creates the regular weekend Masses between these dates, with their slots. Masses already on the schedule are left alone.</p>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="label">From</label>
@@ -160,15 +171,15 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                 </div>
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="publish" /> Publish right away
+                <input type="checkbox" name="publish" /> Show to volunteers right away
               </label>
-              <SubmitButton pendingText="Generating">Generate</SubmitButton>
+              <SubmitButton pendingText="Adding">Add Masses</SubmitButton>
             </form>
 
             <details className="card p-4">
-              <summary className="cursor-pointer font-serif text-lg">Add a single Mass</summary>
+              <summary className="cursor-pointer font-serif text-lg">Add one Mass</summary>
               <form action={createOneLiturgy} className="mt-3 space-y-3">
-              <p className="text-xs text-muted">For holy days, Christmas, funerals. Positions are added on the next screen.</p>
+              <p className="text-sm text-muted">For holy days, Christmas, funerals. Slots are added on the next screen.</p>
               <div className="grid grid-cols-2 gap-2">
                 <input type="date" name="date" className="input" required />
                 <input type="time" name="time" className="input" required />

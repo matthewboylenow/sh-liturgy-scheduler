@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type Item = { href: string; label: string; muted?: boolean; icon?: IconName };
+type Item = { href: string; label: string; muted?: boolean; icon?: IconName; also?: string[] };
 
-function isActive(href: string, path: string) {
+function isActive(href: string, path: string, also: string[] = []) {
+  if (also.some((a) => path === a || path.startsWith(a + "/"))) return true;
   if (href === "/admin" || href === "/app") return path === href;
   return path === href || path.startsWith(href + "/");
 }
@@ -16,7 +17,7 @@ export function NavLinks({ items }: { items: Item[] }) {
   return (
     <nav className="flex gap-1 overflow-x-auto py-2 text-base">
       {items.map((n) => {
-        const active = isActive(n.href, path);
+        const active = isActive(n.href, path, n.also);
         return (
           <Link
             key={n.href}

@@ -130,7 +130,9 @@ Built and tested locally (`node scripts/smoke.mjs` covers all three). **Producti
 - **Sign-up window.** Admin → Settings → Volunteer sign-up: "Every published Mass" or "Published Masses through <date>", with a "Tell volunteers" box that sends one text (or email) to every active volunteer. Later Masses stay off the sign-up grid. Staff can assign anyone at any time. It is manual on purpose: opening a season is an announcement, and the announcement and the unlock are one button.
 - **Check-in screen window.** Admin → Settings → Check-in screen: opens 30 minutes before Mass, closes 3 minutes after, both editable. Outside the window the screen shows a clock and when check-in opens, with no names, and the server refuses check-ins. A tap queued while offline counts by the time it was tapped. "Fill-ins at the screen" can be switched off. Late arrivals are checked in by staff from the admin Mass page.
 
-Not built, worth deciding after the beta: a rolling window ("always keep 8 weeks open") with a weekly announcement, and a staff PIN on the kiosk for Undo and fill-ins.
+Added after: an optional staff PIN on the kiosk for Undo and fill-ins, and an admin pass for ease of use (five tabs with a Setup page, an overview that lists each upcoming Mass with what it still needs, Mass times as one card per Mass, plain-word buttons, no sideways scrolling at 390px).
+
+Not built, worth deciding after the beta: a rolling window ("always keep 8 weeks open") with a weekly announcement.
 
 ---
 

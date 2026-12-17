@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { users, assignments, positions, liturgies } from "@/db/schema";
 import { getLiturgies, coverage, liveAssignment } from "@/lib/schedule";
 import { addDaysLocal, fmtDate, fmtTime, todayLocal } from "@/lib/time";
-import { PageTitle, MinistryPill } from "@/components/shell";
+import { PageTitle } from "@/components/shell";
 import { Flash } from "@/components/flash";
 
 export default async function AdminHome({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -39,66 +39,81 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       {sp.denied && <p className="mb-4 text-sm text-rust">That page is for admins.</p>}
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Open slots, next 3 weeks" value={openSoon.length} tone={openSoon.length ? "rust" : "ok"} />
+        <Stat label="Open slots, next 3 weeks" value={openSoon.length} tone={openSoon.length ? "rust" : "ok"} href="/admin/schedule" />
         <Stat label="Sub requests" value={mySubs.length} tone={mySubs.length ? "gold" : "ok"} />
         <Stat label="Unpublished drafts" value={drafts[0]?.n ?? 0} href="/admin/schedule?status=draft" />
         <Stat label="Invites not yet accepted" value={invited[0]?.n ?? 0} href="/admin/people?status=invited" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card">
-          <div className="border-b border-line px-4 py-2 font-semibold">Coverage by Mass</div>
-          <ul className="divide-y divide-line/70 text-sm">
-            {upcoming.length === 0 && <li className="px-4 py-4 text-muted">No published Masses in the next three weeks.</li>}
-            {upcoming.map((l) => {
-              const c = coverage(l);
-              const pct = c.total ? Math.round((c.filled / c.total) * 100) : 0;
-              return (
-                <li key={l.id} className="flex items-center gap-3 px-4 py-2">
-                  <Link href={`/admin/schedule/${l.id}`} className="w-40 shrink-0 whitespace-nowrap font-medium hover:underline">
+      {mySubs.length > 0 && (
+        <div className="card mb-4">
+          <div className="border-b border-line px-4 py-2 font-semibold">Needs a sub</div>
+          <ul className="divide-y divide-line/70">
+            {mySubs.map((s) => (
+              <li key={s.a.id}>
+                <Link href={`/admin/schedule/${s.l.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-cream">
+                  <span>
+                    <span className="font-medium">
+                      {s.u.firstName} {s.u.lastName}
+                    </span>{" "}
+                    · {fmtDate(s.l.date)} · {fmtTime(s.l.time)}
+                  </span>
+                  <span className="font-semibold text-rust">Find a sub ›</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="card">
+        <div className="border-b border-line px-4 py-2 font-semibold">Upcoming Masses</div>
+        <ul className="divide-y divide-line/70">
+          {upcoming.length === 0 && (
+            <li className="px-4 py-4 text-muted">
+              No published Masses in the next three weeks. <Link href="/admin/schedule" className="text-rust underline">Schedule</Link>
+            </li>
+          )}
+          {upcoming.map((l) => {
+            const c = coverage(l);
+            // Open seats this person can fill, counted per ministry, in schedule order.
+            const need = new Map<string, { ministry: (typeof l.positions)[number]["ministry"]; n: number }>();
+            for (const p of l.positions) {
+              if (!scope(p.ministryId) || liveAssignment(p)) continue;
+              const e = need.get(p.ministryId) ?? { ministry: p.ministry, n: 0 };
+              e.n++;
+              need.set(p.ministryId, e);
+            }
+            return (
+              <li key={l.id}>
+                <Link href={`/admin/schedule/${l.id}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3 hover:bg-cream sm:grid-cols-[11rem_1fr_auto]">
+                  <span className="whitespace-nowrap font-medium">
                     {fmtDate(l.date)} · {fmtTime(l.time)}
-                  </Link>
-                  <div className="h-2 flex-1 overflow-hidden rounded bg-line">
-                    <div className={`h-full ${pct === 100 ? "bg-green-600" : pct >= 70 ? "bg-navy" : "bg-rust"}`} style={{ width: `${pct}%` }} />
-                  </div>
-                  <span className="w-20 text-right text-xs text-muted">
-                    {c.filled}/{c.total}
+                  </span>
+                  <span className="order-3 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:order-none sm:col-span-1">
+                    {need.size === 0 ? (
+                      <span className="pill bg-green-100 text-green-800">Full</span>
+                    ) : (
+                      <>
+                        <span className="text-sm text-muted">Needs</span>
+                        {[...need.values()].map(({ ministry, n }) => (
+                          <span key={ministry.id} className="pill text-white" style={{ background: ministry.color }}>
+                            {ministry.shortName}
+                            {n > 1 ? ` ${n}` : ""}
+                          </span>
+                        ))}
+                      </>
+                    )}
+                  </span>
+                  <span className="whitespace-nowrap text-sm text-muted">
+                    {c.filled} of {c.total} filled
                     {c.subs ? ` · ${c.subs} sub` : ""}
                   </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        <div className="card self-start">
-          <div className="border-b border-line px-4 py-2 font-semibold">Needs attention</div>
-          <ul className="divide-y divide-line/70 text-sm">
-            {mySubs.length === 0 && openSoon.length === 0 && <li className="px-4 py-4 text-muted">Nothing right now.</li>}
-            {mySubs.map((s) => (
-              <li key={s.a.id} className="flex items-center justify-between gap-2 px-4 py-2">
-                <span>
-                  {s.u.firstName} {s.u.lastName} needs a sub · {fmtDate(s.l.date)} {fmtTime(s.l.time)}
-                </span>
-                <Link href={`/admin/schedule/${s.l.id}`} className="whitespace-nowrap text-rust underline">
-                  Find a sub
                 </Link>
               </li>
-            ))}
-            {openSoon.slice(0, 10).map(({ l, p }) => (
-              <li key={p.id} className="flex items-center justify-between gap-2 px-4 py-2">
-                <span className="flex items-center gap-2">
-                  <MinistryPill ministry={p.ministry} />
-                  {fmtDate(l.date)} · {fmtTime(l.time)}
-                </span>
-                <Link href={`/admin/schedule/${l.id}`} className="text-rust underline">
-                  Assign
-                </Link>
-              </li>
-            ))}
-            {openSoon.length > 10 && <li className="px-4 py-2 text-xs text-muted">and {openSoon.length - 10} more open slots</li>}
-          </ul>
-        </div>
+            );
+          })}
+        </ul>
       </div>
     </>
   );
@@ -109,7 +124,7 @@ function Stat({ label, value, tone, href }: { label: string; value: number; tone
   const inner = (
     <div className="card p-4">
       <div className={`font-serif text-3xl ${color}`}>{value}</div>
-      <div className="text-xs text-muted">{label}</div>
+      <div className="text-sm text-muted">{label}</div>
     </div>
   );
   return href ? <Link href={href}>{inner}</Link> : inner;

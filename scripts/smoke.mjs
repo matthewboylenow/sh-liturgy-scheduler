@@ -51,7 +51,7 @@ step("generate schedule");
 await page.goto(`${BASE}/admin/schedule`);
 const today = new Date(); const to = new Date(today.getTime() + 21 * 86400000);
 const iso = (d) => d.toISOString().slice(0, 10);
-const gen = page.locator("form").filter({ hasText: "Generate from the weekly pattern" });
+const gen = page.locator("form").filter({ hasText: "Add upcoming Masses" });
 await gen.locator("input[name=from]").fill(iso(today));
 await gen.locator("input[name=to]").fill(iso(to));
 await gen.locator("input[name=publish]").check();
@@ -142,7 +142,9 @@ console.log("  code login ok");
 // 7. Kiosk: create key, move Mary's mass to today, check in
 step("kiosk");
 await page.goto(`${BASE}/admin/kiosks`);
-await page.locator("form").filter({ hasText: "Add a kiosk" }).locator("button").click();
+const kf = page.locator("form").filter({ hasText: "Add a screen" });
+await kf.locator("input[name=name]").fill("Sacristy");
+await kf.locator("button").click();
 await page.waitForURL(/newKey=/);
 const key = new URL(page.url()).searchParams.get("newKey");
 // move the liturgy Mary is on to today so it shows on the kiosk

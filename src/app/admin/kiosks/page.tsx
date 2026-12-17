@@ -9,7 +9,7 @@ import { createKiosk, deleteKiosk, toggleKiosk } from "@/app/admin/actions";
 import { env } from "@/lib/env";
 import { fmtInstant } from "@/lib/time";
 
-export const metadata = { title: "Kiosks" };
+export const metadata = { title: "Check-in screens" };
 
 export default async function KiosksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -19,7 +19,7 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageTitle title="Kiosks" subtitle="One key per sacristy screen. A keyed screen shows today's roster and takes check-ins without a login." />
+      <PageTitle title="Check-in screens" subtitle="Each screen gets its own link. Opened once on the device, it stays set up for a year." />
       <Flash sp={sp} />
       {sp.newKey && (
         <div className="mb-4">
@@ -31,7 +31,7 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="card lg:col-span-2">
+        <div className="card min-w-0 overflow-x-auto lg:col-span-2">
           <table className="table">
             <thead>
               <tr>
@@ -55,7 +55,7 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
                       </form>
                       <form action={deleteKiosk}>
                         <input type="hidden" name="id" value={k.id} />
-                        <ConfirmButton className="btn-danger px-2 py-1 text-xs" message="Remove this kiosk? The screen will stop working until it is keyed again.">
+                        <ConfirmButton className="btn-danger px-2 py-1 text-xs" message="Remove this screen? It stops working until it is set up again with a new link.">
                           Remove
                         </ConfirmButton>
                       </form>
@@ -66,7 +66,7 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
               {list.length === 0 && (
                 <tr>
                   <td colSpan={4} className="py-6 text-center text-muted">
-                    No kiosks yet.
+                    No screens yet.
                   </td>
                 </tr>
               )}
@@ -74,9 +74,14 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
           </table>
         </div>
         <form action={createKiosk} className="card space-y-3 p-4 self-start">
-          <h2 className="text-lg">Add a kiosk</h2>
-          <input name="name" className="input" placeholder="Name" aria-label="Kiosk name" />
-          <SubmitButton>Create key</SubmitButton>
+          <h2 className="text-lg">Add a screen</h2>
+          <div>
+            <label className="label" htmlFor="kiosk-name">
+              Name
+            </label>
+            <input id="kiosk-name" name="name" className="input" required />
+          </div>
+          <SubmitButton>Create link</SubmitButton>
         </form>
       </div>
     </>

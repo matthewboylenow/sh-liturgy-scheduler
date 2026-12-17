@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 import { db } from "@/db";
-import { kiosks, liturgies } from "@/db/schema";
+import { kiosks, liturgies, loginAttempts } from "@/db/schema";
 import { sha256 } from "./auth";
 import { getLiturgies, liveAssignment } from "./schedule";
 import { todayLocal } from "./time";
@@ -62,7 +63,7 @@ export function checkInWindow(startsAt: Date, k: KioskSettings) {
 }
 
 /** Today's published Masses, shaped for the kiosk. */
-export async function kioskToday(): Promise<{ date: string; masses: KioskMass[]; fillIn: boolean }> {
+export async function kioskToday(): Promise<{ date: string; masses: KioskMass[]; fillIn: boolean; pinRequired: boolean }> {
   const date = todayLocal();
   const { kiosk } = await getSettings();
   const list = await getLiturgies({ from: date, to: date, statuses: ["published"] });
@@ -96,7 +97,7 @@ export async function kioskToday(): Promise<{ date: string; masses: KioskMass[];
       ministries: [...byMin.values()],
     };
   });
-  return { date, masses, fillIn: kiosk.fillIn };
+  return { date, masses, fillIn: kiosk.fillIn, pinRequired: !!kiosk.pinHash };
 }
 
 /**
@@ -111,4 +112,26 @@ export async function checkInOpen(liturgyId: string, at = new Date()): Promise<{
   if (at < w.opensAt) return { ok: false, error: "Check-in for that Mass is not open yet." };
   if (at >= w.closesAt) return { ok: false, error: "Check-in for that Mass has closed." };
   return { ok: true, fillIn: kiosk.fillIn };
+}
+
+const PIN_TRIES = 5;
+const PIN_WINDOW_MIN = 10;
+
+/**
+ * Check the staff PIN for Undo and fill-ins. With no PIN set, everything passes.
+ * Five wrong tries on one screen lock PIN actions there for ten minutes, so nobody can guess it by tapping.
+ */
+export async function checkKioskPin(kioskId: string, pin: string | null | undefined): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const { kiosk } = await getSettings();
+  if (!kiosk.pinHash) return { ok: true };
+  const key = `kiosk:${kioskId}`;
+  const since = new Date(Date.now() - PIN_WINDOW_MIN * 60_000);
+  const recent = await db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.key, key), gt(loginAttempts.createdAt, since)));
+  if (recent.length >= PIN_TRIES) return { ok: false, status: 429, error: "Too many wrong PINs. Try again in ten minutes." };
+  if (!pin) return { ok: false, status: 401, error: "Staff PIN needed." };
+  if (!(await bcrypt.compare(String(pin), kiosk.pinHash))) {
+    await db.insert(loginAttempts).values({ key });
+    return { ok: false, status: 401, error: "That PIN is not right." };
+  }
+  return { ok: true };
 }

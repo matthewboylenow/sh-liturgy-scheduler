@@ -57,8 +57,8 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
       <Flash sp={sp} />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          {groups.length === 0 && <p className="card p-4 text-sm text-muted">No positions yet.</p>}
+        <div className="min-w-0 space-y-4 lg:col-span-2">
+          {groups.length === 0 && <p className="card p-4 text-muted">No slots yet. Add slots.</p>}
           {groups.map((g) => {
             const can = canManageMinistry(user, g.ministry.id);
             const members = memberLists.get(g.ministry.id) ?? [];
@@ -97,7 +97,7 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
                           )}
                         </div>
                         {can && (
-                          <div className="flex flex-wrap items-center gap-1">
+                          <div className={`flex flex-wrap items-center gap-1 ${a ? "" : "w-full sm:w-auto"}`}>
                             {a ? (
                               <>
                                 <form action={staffAssignmentAction}>
@@ -117,11 +117,11 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
                               </>
                             ) : (
                               <>
-                                <form action={assignPerson} className="flex gap-1">
+                                <form action={assignPerson} className="flex min-w-0 basis-full gap-1 sm:basis-auto">
                                   <input type="hidden" name="positionId" value={p.id} />
-                                  <select name="userId" className="input max-w-[14rem] py-1 text-xs" required defaultValue="">
+                                  <select name="userId" className="input min-w-0 flex-1 py-1 sm:w-56! sm:flex-none" required defaultValue="" aria-label={`Person for ${g.ministry.name} ${p.label ?? ""}`}>
                                     <option value="" disabled>
-                                      Assign
+                                      Choose a person
                                     </option>
                                     {members
                                       .filter((m) => m.status !== "inactive")
@@ -138,9 +138,9 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
                                 </form>
                                 <form action={removePosition}>
                                   <input type="hidden" name="positionId" value={p.id} />
-                                  <button className="btn-ghost px-2 py-1 text-xs" title="Remove this position">
-                                    ✕
-                                  </button>
+                                  <ConfirmButton className="btn-quiet min-h-9 text-muted" message="Remove this slot from the Mass?">
+                                    Remove slot
+                                  </ConfirmButton>
                                 </form>
                               </>
                             )}
@@ -186,7 +186,7 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
         <div className="space-y-4">
           {manageable.length > 0 && !past && (
             <form action={addPosition} className="card space-y-2 p-4">
-              <h2 className="text-lg">Add positions</h2>
+              <h2 className="text-lg">Add slots</h2>
               <input type="hidden" name="liturgyId" value={id} />
               <div className="flex gap-2">
                 <select name="ministryId" className="input" required>
@@ -236,7 +236,7 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
                 <label className="label">Status</label>
                 <select name="status" defaultValue={l.status} className="input">
                   <option value="draft">Draft (hidden from volunteers)</option>
-                  <option value="published">Published</option>
+                  <option value="published">Published (volunteers can see it)</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
               </div>
