@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { assignments, positions, auditLog } from "@/db/schema";
+import { assignments, positions, auditLog, users } from "@/db/schema";
 import { getKiosk, checkInOpen, kioskToday, checkKioskPin } from "@/lib/kiosk";
-import { getMinistryMembers } from "@/lib/schedule";
+import { getMinistryMembers, mayServeAt } from "@/lib/schedule";
 
 /** GET ?ministryId= -> members list for the fill-in picker */
 export async function GET(req: NextRequest) {
@@ -14,11 +14,12 @@ export async function GET(req: NextRequest) {
   // The roster is only handed out while a Mass is open for check-in, and only when fill-ins are on.
   const today = await kioskToday();
   const now = Date.now();
-  if (!today.fillIn || !today.masses.some((m) => new Date(m.opensAt).getTime() <= now && now < new Date(m.closesAt).getTime()))
-    return NextResponse.json({ error: "Check-in is closed." }, { status: 403 });
+  // The Mass on screen is the first one whose window is open, the same rule the board uses.
+  const onScreen = today.masses.find((m) => new Date(m.opensAt).getTime() <= now && now < new Date(m.closesAt).getTime());
+  if (!today.fillIn || !onScreen) return NextResponse.json({ error: "Check-in is closed." }, { status: 403 });
   const pinOk = await checkKioskPin(k.id, req.headers.get("x-kiosk-pin"));
   if (!pinOk.ok) return NextResponse.json({ error: pinOk.error, pin: true }, { status: pinOk.status });
-  const members = await getMinistryMembers(ministryId);
+  const members = await getMinistryMembers(ministryId, onScreen.practice);
   return NextResponse.json({
     members: members.filter((m) => m.status !== "inactive").map((m) => ({ id: m.id, name: `${m.firstName} ${m.lastName}` })),
   });
@@ -38,6 +39,10 @@ export async function POST(req: NextRequest) {
   if (!open.fillIn) return NextResponse.json({ error: "Fill-ins are turned off on this screen." }, { status: 403 });
   const pinOk = await checkKioskPin(k.id, pin);
   if (!pinOk.ok) return NextResponse.json({ error: pinOk.error, pin: true }, { status: pinOk.status });
+
+  // Sample people fill in at practice Masses only, and real people never at one.
+  const [who] = await db.select({ role: users.role, isDemo: users.isDemo }).from(users).where(eq(users.id, userId));
+  if (!who || !mayServeAt(who, { isDemo: open.practice })) return NextResponse.json({ error: "That person cannot take this slot." }, { status: 403 });
 
   const live = p.assignments.find((a) => a.status !== "declined");
   if (live && live.status !== "sub_requested") return NextResponse.json({ error: "That slot is already filled." }, { status: 409 });

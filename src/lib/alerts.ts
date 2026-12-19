@@ -4,13 +4,16 @@ import { users, ministries, ministryMembers, assignments, positions, liturgies, 
 import { sendSms, sendEmail, emailShell } from "./notify";
 import { env } from "./env";
 import { fmtDateLong, fmtTime, fmtDate, addDaysLocal, todayLocal } from "./time";
-import { getLiturgies, liveAssignment } from "./schedule";
+import { getLiturgies, liveAssignment, mayServeAt } from "./schedule";
 import { awayOn } from "./blackouts";
 import { getSettings, signupOpen } from "./settings";
 
 /** Tell everyone else in a ministry that a specific slot just opened. */
 export async function notifyMinistryOpenSlot(ministryId: string, liturgy: { id: string; date: string; time: string }, excludeUserId?: string) {
   const [m] = await db.select().from(ministries).where(eq(ministries.id, ministryId));
+  // A practice Mass is announced to sample people and admins only; a real one never to sample people.
+  const [l] = await db.select({ isDemo: liturgies.isDemo }).from(liturgies).where(eq(liturgies.id, liturgy.id));
+  const practice = l?.isDemo ?? false;
   const members = await db
     .select({ u: users })
     .from(ministryMembers)
@@ -22,7 +25,7 @@ export async function notifyMinistryOpenSlot(ministryId: string, liturgy: { id: 
   const text = `${env.parishName()} Liturgy: ${m?.shortName ?? "a"} slot open for ${when}. Take it: ${url}`;
   await Promise.all(
     members
-      .filter(({ u }) => u.id !== excludeUserId && u.status === "active" && !away.has(u.id))
+      .filter(({ u }) => u.id !== excludeUserId && u.status === "active" && !away.has(u.id) && mayServeAt(u, { isDemo: practice }))
       .map(async ({ u }) => {
         if (u.notifySms && u.phone) return sendSms(u.phone, text, { userId: u.id, kind: "open_slot" });
         if (u.notifyEmail && u.email)
@@ -38,7 +41,7 @@ export async function announceSignupOpen(through: string | null) {
     .from(ministryMembers)
     .innerJoin(users, eq(users.id, ministryMembers.userId))
     .innerJoin(ministries, eq(ministries.id, ministryMembers.ministryId))
-    .where(and(eq(users.status, "active"), eq(ministries.active, true)));
+    .where(and(eq(users.status, "active"), eq(users.isDemo, false), eq(ministries.active, true)));
   const url = `${env.appUrl()}/app/schedule`;
   const what = through ? `Sign-up is open through ${fmtDateLong(through)}` : "More Masses are open for sign-up";
   const text = `${env.parishName()} Liturgy: ${what}. Pick your Masses: ${url}`;
@@ -150,7 +153,7 @@ export async function sendOpenSlotDigests(daysAhead = 10) {
   const allBlackouts = await db.select().from(blackouts).where(inArray(blackouts.userId, [...new Set(members.map((m) => m.u.id))]));
   const perUser = new Map<string, { u: typeof users.$inferSelect; items: Set<string> }>();
   for (const { u, ministryId } of members) {
-    if (u.status !== "active" || recentSet.has(u.id)) continue;
+    if (u.status !== "active" || u.isDemo || recentSet.has(u.id)) continue;
     const entry = perUser.get(u.id) ?? { u, items: new Set<string>() };
     const mine = allBlackouts.filter((b) => b.userId === u.id);
     for (const s of openByMinistry.get(ministryId) ?? []) if (!mine.some((b) => b.fromDate <= s.date && s.date <= b.toDate)) entry.items.add(s.text);

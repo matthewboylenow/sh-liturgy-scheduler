@@ -6,7 +6,7 @@ import { notifyMinistryOpenSlot } from "./alerts";
 import { awayOn, onBlackout } from "./blackouts";
 import { env } from "./env";
 import { emailShell, sendEmail, sendSms } from "./notify";
-import { ScheduleError, seatRole } from "./schedule";
+import { ScheduleError, seatRole, mayServeAt } from "./schedule";
 import { getSettings, signupOpen } from "./settings";
 import { fmtDate, fmtDateLong, fmtTime } from "./time";
 
@@ -58,6 +58,7 @@ export async function joinWaitlist(user: SessionUser, liturgyId: string, ministr
   });
   if (!l || l.status !== "published") throw new ScheduleError("That Mass is not open for sign-up.");
   if (l.startsAt < new Date()) throw new ScheduleError("That Mass has already happened.");
+  if (!mayServeAt(user, l)) throw new ScheduleError("That Mass is not open for sign-up.");
   if (!user.ministryIds.includes(ministryId)) throw new ScheduleError("You are not a member of that ministry.");
   if (!signupOpen(await getSettings(), l.date)) throw new ScheduleError("Sign-up for that Mass is not open yet.");
   if (await onBlackout(user.id, l.date)) throw new ScheduleError("You marked yourself away on that date.");

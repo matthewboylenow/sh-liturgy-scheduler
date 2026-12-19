@@ -55,6 +55,8 @@ export const users = pgTable(
     isSuperAdmin: boolean("is_super_admin").notNull().default(false),
     // Free-form tags shown as pills, e.g. "Peer Ministry" for teen volunteers.
     tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    // A sample person made by practice mode (src/lib/demo.ts). Never mixed into real Masses, lists or messages.
+    isDemo: boolean("is_demo").notNull().default(false),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -199,6 +201,8 @@ export const liturgies = pgTable(
     location: text("location").notNull().default("Church"),
     notes: text("notes"),
     status: liturgyStatus("status").notNull().default("draft"),
+    // A practice Mass made by practice mode. Only admins and sample people see it; getLiturgies leaves it out by default.
+    isDemo: boolean("is_demo").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("liturgies_starts_idx").on(t.startsAt), index("liturgies_date_idx").on(t.date)],

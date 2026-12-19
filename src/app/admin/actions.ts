@@ -27,6 +27,7 @@ import { presiderImports, blackouts } from "@/db/schema";
 import { getSettings, saveSettings } from "@/lib/settings";
 import { fillFromWaitlist, leaveWaitlist, seatOpened } from "@/lib/waitlist";
 import { announceSignupOpen } from "@/lib/alerts";
+import { startDemo, stopDemo } from "@/lib/demo";
 
 function slugify(s: string) {
   return s
@@ -763,4 +764,26 @@ export async function saveKioskSettings(formData: FormData) {
   await saveSettings({ kiosk });
   await db.insert(auditLog).values({ actorId: actor.id, action: "settings.kiosk", detail: JSON.stringify({ ...kiosk, pinHash: undefined, pin: pinHash ? "set" : "none" }) });
   ok("/admin/settings");
+}
+
+// ---------- Practice mode ----------
+
+export async function startPractice() {
+  const actor = await requireAdmin();
+  try {
+    await startDemo(actor.id);
+  } catch (e) {
+    // Leave nothing half made.
+    await stopDemo(actor.id);
+    fail("/admin/settings", e instanceof Error && e.message === "Add a ministry first." ? e.message : "Practice mode could not be set up.");
+  }
+  revalidatePath("/admin");
+  redirect("/admin/settings?ok=" + encodeURIComponent("Practice mode is on.") + "#practice");
+}
+
+export async function stopPractice() {
+  const actor = await requireAdmin();
+  await stopDemo(actor.id);
+  revalidatePath("/admin");
+  redirect("/admin/settings?ok=" + encodeURIComponent("Practice mode is off. Practice data deleted.") + "#practice");
 }

@@ -247,15 +247,22 @@ export function KioskBoard({ parish }: { parish: string }) {
         <div className="min-w-0">
           <div className="text-sm font-semibold uppercase tracking-[0.14em] text-white/60">{parish} · Ministry check-in</div>
           <h1 className="font-serif text-4xl">
-            {fmtTime(mass.time)} Mass {mass.title && <span className="text-white/70">· {mass.title}</span>}
+            {mass.practice ? (
+              "Practice Mass"
+            ) : (
+              <>
+                {fmtTime(mass.time)} Mass {mass.title && <span className="text-white/70">· {mass.title}</span>}
+              </>
+            )}
           </h1>
         </div>
         <div className="shrink-0 text-right">
           <div className="font-serif text-4xl tabular-nums">{clockTime(clock)}</div>
-          <div className="text-base text-white/60">Closes at {clockTime(mass.closesAt)}</div>
+          <div className="text-base text-white/60">{mass.practice ? "Open all day" : `Closes at ${clockTime(mass.closesAt)}`}</div>
         </div>
       </header>
 
+      {mass.practice && <div className="bg-gold px-6 py-2 text-center text-lg font-semibold text-navy">Practice mode. These are sample people, not a real Mass.</div>}
       {error && <div className="bg-rust px-6 py-2 text-base">{error}</div>}
       {!error && queued.length > 0 && <div className="bg-gold/30 px-6 py-2 text-base text-gold">{queued.length} check-in{queued.length === 1 ? "" : "s"} waiting to send.</div>}
 
@@ -336,7 +343,7 @@ export function KioskBoard({ parish }: { parish: string }) {
           <div className="text-center">
             <div className="text-sm uppercase tracking-wide text-navy/60">{confirm.ministry}</div>
             <div className="my-3 font-serif text-4xl text-navy">{confirm.slot.name}</div>
-            <p className="mb-6 text-xl text-navy/70">Check in for the {fmtTime(mass.time)} Mass?</p>
+            <p className="mb-6 text-xl text-navy/70">Check in for the {mass.practice ? "practice" : fmtTime(mass.time)} Mass?</p>
             <div className="flex gap-3">
               <button onClick={() => setConfirm(null)} className="flex-1 rounded-xl border-2 border-navy/30 py-5 text-2xl text-navy">
                 Not me

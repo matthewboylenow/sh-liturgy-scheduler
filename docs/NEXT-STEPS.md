@@ -132,7 +132,12 @@ Built and tested locally (`node scripts/smoke.mjs` covers all three). **Producti
 
 Added after: an optional staff PIN on the kiosk for Undo and fill-ins, and an admin pass for ease of use (five tabs with a Setup page, an overview that lists each upcoming Mass with what it still needs, Mass times as one card per Mass, plain-word buttons, no sideways scrolling at 390px).
 
-Not built, worth deciding after the beta: a rolling window ("always keep 8 weeks open") with a weekly announcement.
+Added Dec 19: practice mode (Settings). Sample people, three practice Masses (today, in 3 days with a full ministry and a sub request, in 8 days empty), kiosk open all day for today's. Needs migration `0007_practice_mode` (two `is_demo` columns) applied before the code is deployed. The no-show alert is not exercised by practice Masses.
+
+Not built, worth deciding after the beta:
+
+- A rolling window ("always keep 8 weeks open") with a weekly announcement.
+- **Rapid-tap lock on the kiosk.** The one thing a child can still do at the screen is check in someone who is not there, during the 33 minutes it is open. Proposed: if three or more different names are checked in within about ten seconds, the screen locks and asks for the staff PIN (or stays locked for a minute when no PIN is set), and the burst is written to the activity log so staff can undo it from the Mass page. A line of adults does not check in that fast. Count on the server in `/api/kiosk/checkin` per kiosk id, reuse `checkKioskPin` to unlock. Rejected alternatives: a personal PIN per volunteer and press-and-hold to confirm, both of which slow down the seniors the screen is built for. Placement in the sacristy at adult height and locking the device to the page (Guided Access, Chromium kiosk mode) matter more than this.
 
 ---
 

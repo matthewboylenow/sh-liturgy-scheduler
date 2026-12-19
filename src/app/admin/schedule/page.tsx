@@ -19,7 +19,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const from = sp.from ?? today;
   const to = sp.to ?? addDaysLocal(from, 42);
   const statuses = sp.status ? [sp.status as "draft" | "published" | "cancelled"] : undefined;
-  const list = await getLiturgies({ from, to, statuses });
+  const list = await getLiturgies({ from, to, statuses, practice: admin });
   const { signup } = await getSettings();
   const self = `/admin/schedule?from=${from}&to=${to}${sp.status ? `&status=${sp.status}` : ""}`;
 
@@ -98,8 +98,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                       )}
                       <td>
                         <Link href={`/admin/schedule/${l.id}`} className="whitespace-nowrap text-base font-medium text-navy underline decoration-navy/30 underline-offset-2 hover:decoration-navy">
-                          {fmtDate(l.date)} · {fmtTime(l.time)}
+                          {l.isDemo ? fmtDate(l.date) : `${fmtDate(l.date)} · ${fmtTime(l.time)}`}
                         </Link>
+                        {l.isDemo && <span className="pill ml-2 bg-gold/40 text-navy">practice</span>}
                         {l.status !== "published" && (
                           <div className="mt-1 sm:hidden">
                             <StatusPill status={l.status} />

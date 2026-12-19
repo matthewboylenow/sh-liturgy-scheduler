@@ -30,6 +30,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const conds = [];
   if (q) conds.push(or(ilike(users.firstName, `%${q}%`), ilike(users.lastName, `%${q}%`), ilike(users.email, `%${q}%`), ilike(users.phone, `%${q.replace(/\D/g, "")}%`)));
   if (sp.status) conds.push(eq(users.status, sp.status as "invited" | "active" | "inactive"));
+  if (!admin) conds.push(eq(users.isDemo, false)); // sample people are an admin's practice data
   if (idsFilter) conds.push(inArray(users.id, idsFilter.length ? idsFilter : ["00000000-0000-0000-0000-000000000000"]));
 
   const people = await db.query.users.findMany({
@@ -93,6 +94,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                       <Link href={`/admin/people/${p.id}`} className="text-base font-medium text-navy underline decoration-navy/30 underline-offset-2 hover:decoration-navy">
                         {p.lastName}, {p.firstName}
                       </Link>
+                      {p.isDemo && <span className="ml-2 pill bg-gold/40 text-navy">sample</span>}
                       {p.role !== "volunteer" && <span className="ml-2 pill bg-rust/10 text-rust">{p.isSuperAdmin ? "super admin" : p.role === "coordinator" ? "lead" : p.role}</span>}
                       {p.tags.map((t) => (
                         <span key={t} className="ml-2 pill bg-navy/10 text-navy">

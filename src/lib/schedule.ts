@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { assignments, liturgies, positions, ministries, ministryMembers, users, auditLog, waitlist, type Liturgy, type MassTime } from "@/db/schema";
 import { addDaysLocal, localToUtc, todayLocal } from "./time";
@@ -37,13 +37,29 @@ export function liveAssignment(p: PositionWithAssignment) {
   return p.assignments.find((a) => a.status !== "declined") ?? null;
 }
 
+/** Practice Masses (practice mode, src/lib/demo.ts) are for admins and sample people only. */
+export function seesPractice(user: { role: string; isDemo: boolean }) {
+  return user.isDemo || user.role === "admin";
+}
+
+/** Sample people serve at practice Masses only; real volunteers never do (admins may, to try things on their own account). */
+export function mayServeAt(user: { role: string; isDemo: boolean }, liturgy: { isDemo: boolean }) {
+  return liturgy.isDemo ? seesPractice(user) : !user.isDemo;
+}
+
+/**
+ * `practice`: whether practice Masses are included. Left out unless asked for, so reminders, digests,
+ * reports and volunteer pages never pick one up by accident. A lookup by id returns whatever it names.
+ */
 export async function getLiturgies(opts: {
   from?: string;
   to?: string;
   statuses?: Liturgy["status"][];
   ids?: string[];
+  practice?: boolean;
 }): Promise<LiturgyFull[]> {
   const conds = [];
+  if (!opts.practice && !opts.ids?.length) conds.push(eq(liturgies.isDemo, false));
   if (opts.from) conds.push(gte(liturgies.date, opts.from));
   if (opts.to) conds.push(lte(liturgies.date, opts.to));
   if (opts.statuses?.length) conds.push(inArray(liturgies.status, opts.statuses));
@@ -80,9 +96,9 @@ export async function getLiturgy(id: string): Promise<LiturgyFull | null> {
 }
 
 /** Upcoming published liturgies, default next 8 weeks. */
-export async function getUpcomingPublished(weeks = 8) {
+export async function getUpcomingPublished(weeks = 8, practice = false) {
   const from = todayLocal();
-  return getLiturgies({ from, to: addDaysLocal(from, weeks * 7), statuses: ["published"] });
+  return getLiturgies({ from, to: addDaysLocal(from, weeks * 7), statuses: ["published"], practice });
 }
 
 /** Group positions by ministry for display. */
@@ -203,6 +219,7 @@ export async function claimPosition(user: SessionUser, positionId: string, actor
   if (!pos) throw new ScheduleError("That slot no longer exists.");
   const acting = actorId ?? user.id;
   const isSelf = acting === user.id;
+  if (!mayServeAt(user, pos.liturgy)) throw new ScheduleError(pos.liturgy.isDemo ? "Practice Masses are for sample people and admins." : "Sample people serve at practice Masses only.");
 
   if (isSelf) {
     if (pos.liturgy.status !== "published") throw new ScheduleError("That Mass is not open for sign-up.");
@@ -302,8 +319,11 @@ export async function getMyAssignments(userId: string, opts: { past?: boolean } 
     .limit(opts.past ? 50 : 200);
 }
 
-/** Members of a ministry, for coordinator views and manual assignment. */
-export async function getMinistryMembers(ministryId: string) {
+/**
+ * Members of a ministry, for coordinator views and manual assignment.
+ * For a real Mass that is everyone but sample people; for a practice Mass, sample people and admins.
+ */
+export async function getMinistryMembers(ministryId: string, practice = false) {
   return db
     .select({
       id: users.id,
@@ -316,6 +336,6 @@ export async function getMinistryMembers(ministryId: string) {
     })
     .from(ministryMembers)
     .innerJoin(users, eq(users.id, ministryMembers.userId))
-    .where(eq(ministryMembers.ministryId, ministryId))
+    .where(and(eq(ministryMembers.ministryId, ministryId), practice ? or(eq(users.isDemo, true), eq(users.role, "admin")) : eq(users.isDemo, false)))
     .orderBy(asc(users.lastName), asc(users.firstName));
 }
