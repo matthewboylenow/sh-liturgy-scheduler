@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getLiturgy, liveAssignment } from "@/lib/schedule";
+import { getLiturgy, liveAssignment, seesPractice } from "@/lib/schedule";
 import { PageTitle } from "@/components/shell";
 import { Alert, ConfirmButton } from "@/components/ui";
 import { LiturgyCard } from "@/components/liturgy-card";
@@ -34,7 +34,7 @@ export default async function LiturgyPage({
   const sp = await searchParams;
   const user = await requireUser();
   const l = await getLiturgy(id);
-  if (!l || (l.status !== "published" && user.role === "volunteer")) notFound();
+  if (!l || (l.status !== "published" && user.role === "volunteer") || (l.isDemo && !seesPractice(user))) notFound();
   const mine = l.positions.map((p) => liveAssignment(p)).find((a) => a?.userId === user.id);
   const away = isAway(await blackoutsFor(user.id), l.date);
   const self = `/app/liturgy/${id}`;

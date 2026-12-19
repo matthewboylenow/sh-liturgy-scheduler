@@ -15,7 +15,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const scope = (mid: string) => user.role === "admin" || user.coordinatorOf.includes(mid) || user.ministryIds.includes(mid);
 
   const [upcoming, drafts, invited, subs] = await Promise.all([
-    getLiturgies({ from: today, to: addDaysLocal(today, 21), statuses: ["published"] }),
+    getLiturgies({ from: today, to: addDaysLocal(today, 21), statuses: ["published"], practice: user.role === "admin" }),
     db.select({ n: count() }).from(liturgies).where(and(eq(liturgies.status, "draft"), gte(liturgies.date, today))),
     db.select({ n: count() }).from(users).where(eq(users.status, "invited")),
     db
@@ -27,7 +27,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       .where(and(eq(assignments.status, "sub_requested"), gte(liturgies.date, today), ne(liturgies.status, "cancelled"))),
   ]);
 
-  const openSoon = upcoming.flatMap((l) =>
+  const openSoon = upcoming.filter((l) => !l.isDemo).flatMap((l) =>
     l.positions.filter((p) => scope(p.ministryId) && !liveAssignment(p)).map((p) => ({ l, p })),
   );
   const mySubs = subs.filter((s) => scope(s.p.ministryId));
@@ -88,7 +88,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
               <li key={l.id}>
                 <Link href={`/admin/schedule/${l.id}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3 hover:bg-cream sm:grid-cols-[11rem_1fr_auto]">
                   <span className="whitespace-nowrap font-medium">
-                    {fmtDate(l.date)} · {fmtTime(l.time)}
+                    {l.isDemo ? fmtDate(l.date) : `${fmtDate(l.date)} · ${fmtTime(l.time)}`}
+                    {l.isDemo && <span className="pill ml-2 bg-gold/40 text-navy">practice</span>}
                   </span>
                   <span className="order-3 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:order-none sm:col-span-1">
                     {need.size === 0 ? (

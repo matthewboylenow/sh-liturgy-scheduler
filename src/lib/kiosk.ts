@@ -5,7 +5,8 @@ import { db } from "@/db";
 import { kiosks, liturgies, loginAttempts } from "@/db/schema";
 import { sha256 } from "./auth";
 import { getLiturgies, liveAssignment } from "./schedule";
-import { todayLocal } from "./time";
+import { localToUtc, todayLocal } from "./time";
+import { rollDemo } from "./demo";
 import { getSettings } from "./settings";
 import type { KioskSettings } from "@/db/schema";
 
@@ -40,6 +41,7 @@ export type KioskMass = {
   closesAt: string; // until here
   location: string;
   notes: string | null;
+  practice: boolean; // a practice Mass (practice mode): open all day, labeled on screen
   ministries: {
     id: string;
     name: string;
@@ -57,8 +59,12 @@ export type KioskMass = {
   }[];
 };
 
-/** When check-in for a Mass is allowed: a little before it starts until just after. */
-export function checkInWindow(startsAt: Date, k: KioskSettings) {
+/**
+ * When check-in for a Mass is allowed: a little before it starts until just after.
+ * A practice Mass is open for its whole day, so the screen can be tried at any hour.
+ */
+export function checkInWindow(startsAt: Date, k: KioskSettings, practice?: { date: string }) {
+  if (practice) return { opensAt: localToUtc(practice.date, "00:00"), closesAt: new Date(localToUtc(practice.date, "23:59").getTime() + 60_000) };
   return { opensAt: new Date(startsAt.getTime() - k.opensBefore * 60_000), closesAt: new Date(startsAt.getTime() + k.closesAfter * 60_000) };
 }
 
@@ -66,8 +72,11 @@ export function checkInWindow(startsAt: Date, k: KioskSettings) {
 export async function kioskToday(): Promise<{ date: string; masses: KioskMass[]; fillIn: boolean; pinRequired: boolean }> {
   const date = todayLocal();
   const { kiosk } = await getSettings();
-  const list = await getLiturgies({ from: date, to: date, statuses: ["published"] });
+  await rollDemo();
+  // Sorted by start time, and a practice Mass is the last minute of the day, so a real Mass in its window always comes first.
+  const list = await getLiturgies({ from: date, to: date, statuses: ["published"], practice: true });
   const masses: KioskMass[] = list.map((l) => {
+    const w = checkInWindow(l.startsAt, kiosk, l.isDemo ? l : undefined);
     const byMin = new Map<string, KioskMass["ministries"][number]>();
     for (const p of l.positions) {
       if (!p.ministry.checkInEnabled) continue;
@@ -90,10 +99,11 @@ export async function kioskToday(): Promise<{ date: string; masses: KioskMass[];
       title: l.title,
       time: l.time,
       startsAt: l.startsAt.toISOString(),
-      opensAt: checkInWindow(l.startsAt, kiosk).opensAt.toISOString(),
-      closesAt: checkInWindow(l.startsAt, kiosk).closesAt.toISOString(),
+      opensAt: w.opensAt.toISOString(),
+      closesAt: w.closesAt.toISOString(),
       location: l.location,
       notes: l.notes,
+      practice: l.isDemo,
       ministries: [...byMin.values()],
     };
   });
@@ -104,14 +114,14 @@ export async function kioskToday(): Promise<{ date: string; masses: KioskMass[];
  * Whether the kiosk may change check-ins for this Mass at `at` (the moment of the tap).
  * Today's published Masses only, and only inside the check-in window.
  */
-export async function checkInOpen(liturgyId: string, at = new Date()): Promise<{ ok: true; fillIn: boolean } | { ok: false; error: string }> {
-  const [l] = await db.select({ date: liturgies.date, status: liturgies.status, startsAt: liturgies.startsAt }).from(liturgies).where(eq(liturgies.id, liturgyId));
+export async function checkInOpen(liturgyId: string, at = new Date()): Promise<{ ok: true; fillIn: boolean; practice: boolean } | { ok: false; error: string }> {
+  const [l] = await db.select({ date: liturgies.date, status: liturgies.status, startsAt: liturgies.startsAt, isDemo: liturgies.isDemo }).from(liturgies).where(eq(liturgies.id, liturgyId));
   if (!l || l.date !== todayLocal() || l.status !== "published") return { ok: false, error: "That Mass is not today." };
   const { kiosk } = await getSettings();
-  const w = checkInWindow(l.startsAt, kiosk);
+  const w = checkInWindow(l.startsAt, kiosk, l.isDemo ? l : undefined);
   if (at < w.opensAt) return { ok: false, error: "Check-in for that Mass is not open yet." };
   if (at >= w.closesAt) return { ok: false, error: "Check-in for that Mass has closed." };
-  return { ok: true, fillIn: kiosk.fillIn };
+  return { ok: true, fillIn: kiosk.fillIn, practice: l.isDemo };
 }
 
 const PIN_TRIES = 5;

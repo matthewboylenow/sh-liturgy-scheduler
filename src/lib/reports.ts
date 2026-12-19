@@ -35,7 +35,7 @@ export async function coverageReport(from: string, to: string) {
     .innerJoin(ministries, eq(ministries.id, positions.ministryId))
     .leftJoin(assignments, and(eq(assignments.positionId, positions.id), ne(assignments.status, "declined")))
     .leftJoin(users, eq(users.id, assignments.userId))
-    .where(and(gte(liturgies.date, from), lte(liturgies.date, to), eq(liturgies.status, "published")));
+    .where(and(gte(liturgies.date, from), lte(liturgies.date, to), eq(liturgies.status, "published"), eq(liturgies.isDemo, false)));
 
   const byMinistry = new Map<string, CoverageRow>();
   const byMass = new Map<string, CoverageRow>();

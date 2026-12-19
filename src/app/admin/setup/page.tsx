@@ -7,7 +7,7 @@ export const metadata = { title: "Setup" };
 const SECTIONS = [
   { href: "/admin/mass-times", title: "Mass times", text: "The weekend Masses and how many people each one needs." },
   { href: "/admin/ministries", title: "Ministries", text: "Names, colors, roles, and which ones check in at the screen." },
-  { href: "/admin/settings", title: "Sign-up and check-in", text: "How far ahead volunteers can sign up, when the check-in screen opens, the staff PIN, and the no-show alert." },
+  { href: "/admin/settings", title: "Sign-up and check-in", text: "Practice mode, how far ahead volunteers can sign up, when the check-in screen opens, the staff PIN, and the no-show alert." },
   { href: "/admin/kiosks", title: "Check-in screens", text: "Set up or turn off the screen in the sacristy." },
   { href: "/admin/log", title: "Activity log", text: "Who changed what, and every text and email sent." },
 ];

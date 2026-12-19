@@ -2,8 +2,9 @@ import { requireAdmin } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { PageTitle } from "@/components/shell";
 import { Flash } from "@/components/flash";
-import { SubmitButton } from "@/components/ui";
-import { saveKioskSettings, saveNoShowSettings, saveSignupWindow } from "@/app/admin/actions";
+import { SubmitButton, ConfirmButton } from "@/components/ui";
+import { demoStatus } from "@/lib/demo";
+import { saveKioskSettings, saveNoShowSettings, saveSignupWindow, startPractice, stopPractice } from "@/app/admin/actions";
 import { fmtDateLong } from "@/lib/time";
 
 export const metadata = { title: "Settings" };
@@ -12,12 +13,36 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   await requireAdmin();
   const { noShow, signup, kiosk } = await getSettings();
+  const practice = await demoStatus();
   const hours = Math.floor(noShow.offsetMinutes / 60);
   const minutes = noShow.offsetMinutes % 60;
   return (
     <>
       <PageTitle title="Settings" />
       <Flash sp={sp} />
+
+      <section id="practice" className="card mb-4 space-y-3 p-4">
+        <h2 className="text-lg">
+          Practice mode {practice.on ? <span className="pill bg-gold/40 font-sans text-navy">on</span> : <span className="pill bg-gray-100 font-sans text-gray-700">off</span>}
+        </h2>
+        <p className="max-w-3xl text-sm text-muted">
+          Adds sample people and three practice Masses: one today, one in three days with a full ministry and a sub request, one in eight days that is empty. The check-in screen shows today&apos;s practice Mass all day, unless a real Mass is open. Only admins and sample people see practice Masses, and nothing about them is sent to real volunteers. Turning it off deletes all of it.
+        </p>
+        {practice.on ? (
+          <>
+            <p className="text-sm">
+              {practice.people} sample people and {practice.masses} practice Masses. Use People, then &quot;Sign in as&quot;, to act as a sample person. To get real texts, join a ministry yourself and sign up for a practice Mass.
+            </p>
+            <form action={stopPractice}>
+              <ConfirmButton message="Turn practice mode off? The sample people, the practice Masses and everything done on them are deleted.">Turn off and delete practice data</ConfirmButton>
+            </form>
+          </>
+        ) : (
+          <form action={startPractice}>
+            <SubmitButton pendingText="Setting up">Turn on</SubmitButton>
+          </form>
+        )}
+      </section>
       <div className="grid max-w-5xl gap-4 lg:grid-cols-2 lg:items-start">
       <form action={saveSignupWindow} className="card space-y-4 p-4">
         <div>

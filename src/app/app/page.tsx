@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getMyAssignments, getUpcomingPublished, liveAssignment } from "@/lib/schedule";
+import { getMyAssignments, getUpcomingPublished, liveAssignment, seesPractice } from "@/lib/schedule";
 import { fmtDate, fmtTime } from "@/lib/time";
 import { MinistryPill, StatusPill } from "@/components/shell";
 import { Alert } from "@/components/ui";
@@ -15,7 +15,7 @@ export default async function AppHome({ searchParams }: { searchParams: Promise<
   const user = await requireUser();
   const [mine, upcoming, myMinistries] = await Promise.all([
     getMyAssignments(user.id),
-    getUpcomingPublished(6),
+    getUpcomingPublished(6, seesPractice(user)),
     user.ministryIds.length ? db.select().from(ministries).where(inArray(ministries.id, user.ministryIds)) : Promise.resolve([]),
   ]);
 

@@ -8,7 +8,7 @@ import { getLiturgy, groupByMinistry, liveAssignment, getMinistryMembers, covera
 import { fmtDateLong, fmtTime, fmtInstant } from "@/lib/time";
 import { PageTitle, MinistryPill, StatusPill } from "@/components/shell";
 import { Flash } from "@/components/flash";
-import { SubmitButton, ConfirmButton } from "@/components/ui";
+import { SubmitButton, ConfirmButton, Alert } from "@/components/ui";
 import { addPosition, assignPerson, deleteLiturgy, removeFromWaitlist, removePosition, staffAssignmentAction, updateLiturgy } from "@/app/admin/actions";
 import { waitlistFor } from "@/lib/waitlist";
 import { formatPhone } from "@/lib/phone";
@@ -29,7 +29,7 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
   await Promise.all(
     groups
       .filter((g) => canManageMinistry(user, g.ministry.id))
-      .map(async (g) => memberLists.set(g.ministry.id, await getMinistryMembers(g.ministry.id))),
+      .map(async (g) => memberLists.set(g.ministry.id, await getMinistryMembers(g.ministry.id, l.isDemo))),
   );
   const awaySet = await awayOn([...memberLists.values()].flat().map((m) => m.id), l.date);
   const self = `/admin/schedule/${id}`;
@@ -40,7 +40,7 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
   return (
     <>
       <PageTitle
-        title={`${fmtDateLong(l.date)} · ${fmtTime(l.time)}`}
+        title={l.isDemo ? `Practice Mass · ${fmtDateLong(l.date)}` : `${fmtDateLong(l.date)} · ${fmtTime(l.time)}`}
         subtitle={`${l.title ? `${l.title} · ` : ""}${l.location} · ${c.filled}/${c.total} filled${c.subs ? ` · ${c.subs} need a sub` : ""}`}
         actions={
           <>
@@ -55,6 +55,11 @@ export default async function LiturgyAdminPage({ params, searchParams }: { param
         }
       />
       <Flash sp={sp} />
+      {l.isDemo && (
+        <div className="mb-4">
+          <Alert kind="warn">A practice Mass. Only admins and sample people see it, and nothing about it is sent to real volunteers.</Alert>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
