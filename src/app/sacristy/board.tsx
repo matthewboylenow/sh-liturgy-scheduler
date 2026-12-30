@@ -11,6 +11,9 @@ const IDLE_MS = 2 * 60_000;
 /** A Mass stays the current one for this long after it starts. */
 const MASS_MS = 60 * 60_000;
 
+/** On an upright 1080 x 1920 screen .kiosk zooms 1.4, so this comes out at 36px, the same as sideways. */
+const NAME = "text-3xl font-medium min-[1600px]:text-4xl portrait:min-[900px]:max-[1599px]:text-[1.625rem]";
+
 const clockTime = (d: Date | number) => new Date(d).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 export function SacristyBoard({ parish }: { parish: string }) {
@@ -144,8 +147,8 @@ export function SacristyBoard({ parish }: { parish: string }) {
                   </h2>
                   <ul>
                     {g.people.map((p, i) => (
-                      <li key={i} className="flex items-baseline justify-between gap-4 py-1.5">
-                        <span className="min-w-0 break-words text-3xl font-medium min-[1600px]:text-4xl">
+                      <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5">
+                        <span className={`min-w-0 break-words ${NAME}`}>
                           {p.name}
                           {p.role && <span className="ml-3 text-xl font-normal text-white/60">{p.role}</span>}
                         </span>
