@@ -591,10 +591,11 @@ export async function removeFromWaitlist(formData: FormData) {
 
 export async function createKiosk(formData: FormData) {
   const actor = await requireAdmin();
-  const name = str(formData, "name") || "Sacristy touchscreen";
+  const kind = str(formData, "kind") === "sacristy" ? "sacristy" : "checkin";
+  const name = str(formData, "name") || (kind === "sacristy" ? "Sacristy" : "Check-in");
   const key = randomBytes(24).toString("base64url");
-  await db.insert(kiosks).values({ name, keyHash: sha256(key) });
-  await db.insert(auditLog).values({ actorId: actor.id, action: "kiosk.create", detail: name });
+  await db.insert(kiosks).values({ name, kind, keyHash: sha256(key) });
+  await db.insert(auditLog).values({ actorId: actor.id, action: "kiosk.create", detail: `${name} (${kind})` });
   revalidatePath("/admin/kiosks");
   redirect(`/admin/kiosks?newKey=${encodeURIComponent(key)}&name=${encodeURIComponent(name)}`);
 }

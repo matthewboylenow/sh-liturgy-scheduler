@@ -57,6 +57,13 @@
       "when": 1797693710236,
       "tag": "0007_practice_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798650205993,
+      "tag": "0008_kiosk_kind",
+      "breakpoints": true
     }
   ]
 }

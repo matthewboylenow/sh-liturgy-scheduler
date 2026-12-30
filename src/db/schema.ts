@@ -278,10 +278,14 @@ export const waitlist = pgTable(
 
 // ---------- Kiosks ----------
 
+export type KioskKind = "checkin" | "sacristy";
+
 export const kiosks = pgTable("kiosks", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(), // "Sacristy touchscreen"
   keyHash: text("key_hash").notNull(),
+  // "checkin": the tap-your-name screen. "sacristy": the read-only weekend view. Neither key opens the other's page or data.
+  kind: text("kind").$type<KioskKind>().notNull().default("checkin"),
   active: boolean("active").notNull().default(true),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

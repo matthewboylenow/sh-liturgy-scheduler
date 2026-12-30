@@ -180,6 +180,34 @@ await k.locator("button:has-text('Fill in')").first().click();
 await k.waitForSelector("text=Who is covering");
 await k.screenshot({ path: `${shots}/13-kiosk-fill.png` });
 
+// 7b. Sacristy screen: its own key, every weekend Mass a tap away, names only, and neither key opens the other screen
+step("sacristy screen");
+await page.goto(`${BASE}/admin/kiosks`);
+const sf = page.locator("form").filter({ hasText: "Add a screen" });
+await sf.locator("input[name=name]").fill("Priests");
+await sf.locator("input[value=sacristy]").check();
+await sf.locator("button").click();
+await page.waitForURL(/newKey=/);
+await shot("13b-admin-screens");
+const skey = new URL(page.url()).searchParams.get("newKey");
+if ((await k.request.get(`${BASE}/api/sacristy/weekend`)).status() !== 401) throw new Error("a check-in key opens the weekend");
+const sctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+const s = await sctx.newPage();
+if ((await s.request.get(`${BASE}/api/sacristy/weekend`)).status() !== 401) throw new Error("weekend open without a key");
+await s.goto(`${BASE}/sacristy?key=${skey}`);
+await s.waitForURL(/\/sacristy$/);
+await s.waitForSelector("nav[aria-label=Masses] button");
+if ((await s.request.get(`${BASE}/api/kiosk/today`)).status() !== 401) throw new Error("a sacristy key opens check-in");
+if (!(await s.textContent("body")).includes("Mary Smith")) throw new Error("today's Mass is not the one on screen");
+if (/555|phone|userId|assignmentId/.test(await (await s.request.get(`${BASE}/api/sacristy/weekend`)).text())) throw new Error("weekend data carries more than names");
+await s.screenshot({ path: `${shots}/13c-sacristy.png` });
+const first = await s.textContent("h1");
+await s.locator("nav[aria-label=Masses] button").last().click();
+if ((await s.textContent("h1")) === first) throw new Error("tapping a Mass did not switch to it");
+sql(`update kiosks set active=false where name='Priests'`);
+await s.reload();
+await s.waitForSelector("text=This screen is not set up yet");
+
 // 8. Admin liturgy detail shows check-in
 await page.goto(`${BASE}/admin/schedule/${lid}`);
 await shot("14-admin-liturgy");

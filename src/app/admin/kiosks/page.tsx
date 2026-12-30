@@ -9,7 +9,7 @@ import { createKiosk, deleteKiosk, toggleKiosk } from "@/app/admin/actions";
 import { env } from "@/lib/env";
 import { fmtInstant } from "@/lib/time";
 
-export const metadata = { title: "Check-in screens" };
+export const metadata = { title: "Screens" };
 
 export default async function KiosksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -19,14 +19,14 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageTitle title="Check-in screens" subtitle="Each screen gets its own link. Opened once on the device, it stays set up for a year." />
+      <PageTitle title="Screens" subtitle="Each screen gets its own link. Opened once on the device, it stays set up for a year." />
       <Flash sp={sp} />
       {sp.newKey && (
         <div className="mb-4">
           <Alert kind="success">
             <p className="mb-1 font-semibold">Open this link once on the device. It is shown only now.</p>
             <code className="block break-all rounded bg-white p-2 text-xs">{`${base}/kiosk?key=${sp.newKey}`}</code>
-            <p className="mt-1 text-xs">The key is stored in a cookie for a year. Set Chromium to open the kiosk URL at boot.</p>
+            <p className="mt-1 text-xs">The key is stored in a cookie for a year. Set Chromium to open the page it lands on at boot.</p>
           </Alert>
         </div>
       )}
@@ -36,6 +36,7 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Shows</th>
                 <th>Last seen</th>
                 <th>Status</th>
                 <th></th>
@@ -45,6 +46,7 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
               {list.map((k) => (
                 <tr key={k.id}>
                   <td className="font-medium">{k.name}</td>
+                  <td>{k.kind === "sacristy" ? "Weekend Masses" : "Check-in"}</td>
                   <td className="text-xs text-muted">{k.lastSeenAt ? fmtInstant(k.lastSeenAt) : "never"}</td>
                   <td>{k.active ? <span className="pill bg-green-100 text-green-800">active</span> : <span className="pill bg-gray-100">disabled</span>}</td>
                   <td>
@@ -65,7 +67,7 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
               ))}
               {list.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-6 text-center text-muted">
+                  <td colSpan={5} className="py-6 text-center text-muted">
                     No screens yet.
                   </td>
                 </tr>
@@ -81,6 +83,15 @@ export default async function KiosksPage({ searchParams }: { searchParams: Promi
             </label>
             <input id="kiosk-name" name="name" className="input" required />
           </div>
+          <fieldset>
+            <legend className="label">Shows</legend>
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="radio" name="kind" value="checkin" defaultChecked className="h-5 w-5 accent-navy" /> Check-in
+            </label>
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="radio" name="kind" value="sacristy" className="h-5 w-5 accent-navy" /> Weekend Masses, for the sacristy
+            </label>
+          </fieldset>
           <SubmitButton>Create link</SubmitButton>
         </form>
       </div>
