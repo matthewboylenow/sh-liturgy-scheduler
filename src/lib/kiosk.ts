@@ -8,15 +8,17 @@ import { getLiturgies, liveAssignment } from "./schedule";
 import { localToUtc, todayLocal } from "./time";
 import { rollDemo } from "./demo";
 import { getSettings } from "./settings";
-import type { KioskSettings } from "@/db/schema";
+import type { KioskKind, KioskSettings } from "@/db/schema";
 
 export const KIOSK_COOKIE = "sh_kiosk";
 
-export async function getKiosk() {
+/** The screen this request comes from, or null when its key is missing, disabled, or for the other kind of screen. */
+export async function getKiosk(kind: KioskKind = "checkin") {
   const c = await cookies();
   const key = c.get(KIOSK_COOKIE)?.value;
   if (!key) return null;
-  return kioskByKey(key);
+  const k = await kioskByKey(key);
+  return k?.kind === kind ? k : null;
 }
 
 export async function kioskByKey(key: string) {

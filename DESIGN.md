@@ -177,6 +177,9 @@ One table: weekends as rows (serif bold "Oct 3–4"), Mass times as columns ("Sa
 ### Kiosk board
 Two states. Locked (outside the check-in window): a near-black ground, the clock very large, and one serif line, "Check-in opens at 9:30 AM", with the Mass under it. No names, nothing to tap. Open: navy ground, the Mass time as the title, the clock and "Closes at" on the right, and "Tap your name" above the tiles. One Mass only, no tabs. Ministry groups are white/5 panels, those with people to check in first. A person tile is white, 80px tall, name at 24px, "Tap to check in" on the right; once checked in it turns solid green with a check mark and is disabled. Seat numbers are not shown, role names are. Open seats collapse into one dashed gold row per ministry, "2 open seats · Fill in". Toasts are white pills at the bottom center with an Undo link in rust. A practice Mass is titled "Practice Mass", says "Open all day" under the clock, and carries a full-width gold bar: "Practice mode. These are sample people, not a real Mass." When a staff PIN is set, Undo and Fill in open a white number pad: 64px keys, dots for digits entered, the error in red under them, OK and Cancel.
 
+### Sacristy board
+The kiosk's navy ground and white/5 panels, read-only. Day, time and title as the serif heading, clock on the right, then one 80px tab per Mass (white when picked). Ministries flow in three columns at xl, two at md. Names are 36px on a 1920 screen so a 15.6 inch panel reads from a step back, "✓ Here" in green, "Needs a sub" and "2 open" in gold. After two minutes without a touch it returns to the next Mass.
+
 ## Motion
 
 - Buttons and tiles: 150ms ease on background. Kiosk tiles scale to 0.99 on press.

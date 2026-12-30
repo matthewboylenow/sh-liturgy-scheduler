@@ -57,6 +57,9 @@ With `DEV_OTP_ECHO=true` and no Twilio/Resend keys, codes and invite links print
 - Add a client secret. Set `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`.
 - Only accounts already created here as admin or coordinator can sign in this way.
 
+### Sacristy screen
+`/sacristy` is read-only, for the priests' sacristy: this weekend's Masses (and today's, on a weekday) as tabs, with the presider and everyone serving. It opens on the next Mass and goes back to it after two minutes without a touch. Admin → Setup → Screens → Add, "Weekend Masses, for the sacristy". Its link and a check-in screen's link do not open each other's page.
+
 ### Kiosk on a Raspberry Pi
 - Admin → Kiosks → Add. Copy the one-time link.
 - On the Pi, open that link in Chromium once; the key is stored in a cookie for a year.
@@ -76,6 +79,7 @@ src/app/(auth)          login, verify, invite pages
 src/app/app             volunteer portal
 src/app/admin           staff area
 src/app/kiosk           touchscreen board
+src/app/sacristy        read-only weekend view for the sacristy
 src/app/api             Microsoft OAuth, kiosk API, crons, Twilio webhook
 scripts/seed.ts         ministries, Mass times, first admin
 drizzle/                SQL migrations

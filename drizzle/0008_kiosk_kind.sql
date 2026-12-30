@@ -1,0 +1,1 @@
+ALTER TABLE "kiosks" ADD COLUMN "kind" text DEFAULT 'checkin' NOT NULL;
